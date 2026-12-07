@@ -10,7 +10,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import com.example.autograph_fe.ui.theme.AutographTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.autograph_fe.data.sample.SampleNotes
 import com.example.autograph_fe.ui.navigation.AutographNavHost
+import com.example.autograph_fe.ui.navigation.Destination
 
 class MainActivity : ComponentActivity() {
 
@@ -31,6 +33,8 @@ class MainActivity : ComponentActivity() {
                     hasSeenOnboarding = hasSeenOnboarding,
                     isDarkTheme = isDark,
                     onToggleTheme = { appViewModel.setDarkTheme(!isDark) },
+                    startDestination = if (BuildConfig.DEBUG && BuildConfig.START_AT_EDITOR)
+                        Destination.NoteEditor(SampleNotes.lecture.id) else Destination.Welcome,
                 )
             }
         }
