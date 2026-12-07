@@ -21,4 +21,8 @@ sealed interface Destination {
     /** Verify email passes the new user's name to Verified. */
     @Serializable
     data class Verified(val name: String) : Destination
+
+    /** Opens one note in the editor. */
+    @Serializable
+    data class NoteEditor(val noteId: String) : Destination
 }

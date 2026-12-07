@@ -12,7 +12,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.example.autograph_fe.ui.screens.auth.LoginRoute
+import com.example.autograph_fe.ui.screens.editor.NoteEditorRoute
 import com.example.autograph_fe.ui.screens.auth.RegisterRoute
 import com.example.autograph_fe.ui.screens.onboarding.OnboardingRoute
 import com.example.autograph_fe.ui.screens.verify.VerifiedRoute
@@ -24,6 +26,7 @@ fun AutographNavHost(
     hasSeenOnboarding: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    startDestination: Destination = Destination.Welcome,
     navController: NavHostController = rememberNavController(),
 ) {
     // After login, register or guest: onboarding the first time, Home after that
@@ -34,7 +37,7 @@ fun AutographNavHost(
         }
     }
 
-    NavHost(navController = navController, startDestination = Destination.Welcome) {
+    NavHost(navController = navController, startDestination = startDestination) {
 
         composable<Destination.Welcome> {
             WelcomeScreen(
@@ -138,6 +141,13 @@ fun AutographNavHost(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
+        }
+
+        composable<Destination.NoteEditor> { entry ->
+            NoteEditorRoute(
+                noteId = entry.toRoute<Destination.NoteEditor>().noteId,
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }

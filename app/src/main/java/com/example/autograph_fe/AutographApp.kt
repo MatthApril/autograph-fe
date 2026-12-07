@@ -1,8 +1,11 @@
 package com.example.autograph_fe
 
 import android.app.Application
+import androidx.room.Room
 import com.example.autograph_fe.auth.SecureTokenStorage
 import com.example.autograph_fe.auth.TokenManager
+import com.example.autograph_fe.data.local.AppDatabase
+import com.example.autograph_fe.data.local.mapper.toEntity
 import com.example.autograph_fe.data.preferences.UserPreferences
 import com.example.autograph_fe.data.remote.ApiErrorParser
 import com.example.autograph_fe.data.remote.ApiService
@@ -10,8 +13,19 @@ import com.example.autograph_fe.data.remote.RetrofitClient
 import com.example.autograph_fe.data.repository.auth.AuthRepository
 import com.example.autograph_fe.data.repository.auth.FakeAuthRepository
 import com.example.autograph_fe.data.repository.auth.RemoteAuthRepository
+import com.example.autograph_fe.data.repository.note.FakeNoteRepository
+import com.example.autograph_fe.data.repository.note.NoteRepository
+import com.example.autograph_fe.data.repository.note.RoomNoteRepository
+import com.example.autograph_fe.data.sample.SampleNotes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AutographApp : Application() {
+
+    /** Work that outlives any screen. */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val userPreferences by lazy { UserPreferences(this) }
     val secureTokenStorage by lazy { SecureTokenStorage(this) }
@@ -29,13 +43,49 @@ class AutographApp : Application() {
         }
     }
 
+    val database by lazy {
+        Room.databaseBuilder(this, AppDatabase::class.java, "autograph.db").build()
+    }
+
+    val noteRepository: NoteRepository by lazy {
+        if (USE_FAKE_NOTES) {
+            FakeNoteRepository(SampleNotes.all)
+        } else {
+            RoomNoteRepository(database.noteDao())
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         RetrofitClient.initialize(this)
+
+        if (BuildConfig.DEBUG && BuildConfig.START_AT_EDITOR) {
+            seedSampleNotes()
+        }
+    }
+
+    /**
+     * Debug "start at editor": puts the sample notes in the real database, once.
+     * A note that already exists is never overwritten, so edits survive restarts.
+     */
+    private fun seedSampleNotes() {
+        if (USE_FAKE_NOTES) return   // the fake repository already starts with them
+        applicationScope.launch {
+            val dao = database.noteDao()
+            for (note in SampleNotes.all) {
+                if (noteRepository.getNote(note.id) == null) {
+                    // Sample data stays local: not marked for sync
+                    dao.upsert(note.toEntity(pendingSync = false, deletedAt = null))
+                }
+            }
+        }
     }
 
     private companion object {
         /** Flip to true to work on screens without running the server. */
         const val USE_FAKE_BACKEND = false
+
+        /** Flip to true to use in-memory sample notes instead of the database. */
+        const val USE_FAKE_NOTES = false
     }
 }
