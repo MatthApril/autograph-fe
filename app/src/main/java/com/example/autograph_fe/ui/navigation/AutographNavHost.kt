@@ -16,6 +16,7 @@ import androidx.navigation.toRoute
 import com.example.autograph_fe.ui.screens.auth.LoginRoute
 import com.example.autograph_fe.ui.screens.editor.NoteEditorRoute
 import com.example.autograph_fe.ui.screens.auth.RegisterRoute
+import com.example.autograph_fe.ui.screens.devnotes.DevNotesRoute
 import com.example.autograph_fe.ui.screens.onboarding.OnboardingRoute
 import com.example.autograph_fe.ui.screens.verify.VerifiedRoute
 import com.example.autograph_fe.ui.screens.verify.VerifyEmailRoute
@@ -141,6 +142,11 @@ fun AutographNavHost(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
+        }
+
+        // TEST ONLY: the note list that START_AT_EDITOR opens. Delete when the real Home exists.
+        composable<Destination.DevNotes> {
+            DevNotesRoute(onOpenNote = { id -> navController.navigate(Destination.NoteEditor(id)) })
         }
 
         composable<Destination.NoteEditor> { entry ->

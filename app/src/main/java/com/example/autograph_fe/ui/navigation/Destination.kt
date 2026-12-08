@@ -25,4 +25,7 @@ sealed interface Destination {
     /** Opens one note in the editor. */
     @Serializable
     data class NoteEditor(val noteId: String) : Destination
+
+    /** NEW · TEST ONLY: list of every note (START_AT_EDITOR). Delete when the real Home exists. */
+    @Serializable data object DevNotes : Destination
 }
