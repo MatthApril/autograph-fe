@@ -13,6 +13,8 @@ import com.example.autograph_fe.data.remote.RetrofitClient
 import com.example.autograph_fe.data.repository.auth.AuthRepository
 import com.example.autograph_fe.data.repository.auth.FakeAuthRepository
 import com.example.autograph_fe.data.repository.auth.RemoteAuthRepository
+import com.example.autograph_fe.data.repository.ink.InkRepository
+import com.example.autograph_fe.data.repository.ink.RoomInkRepository
 import com.example.autograph_fe.data.repository.note.FakeNoteRepository
 import com.example.autograph_fe.data.repository.note.NoteRepository
 import com.example.autograph_fe.data.repository.note.RoomNoteRepository
@@ -53,6 +55,10 @@ class AutographApp : Application() {
         } else {
             RoomNoteRepository(database.noteDao())
         }
+    }
+
+    val inkRepository: InkRepository by lazy {
+        RoomInkRepository(database.inkStrokeDao(), database.noteDao())
     }
 
     override fun onCreate() {
