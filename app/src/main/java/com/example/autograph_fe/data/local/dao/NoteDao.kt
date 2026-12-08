@@ -105,6 +105,10 @@ interface NoteDao {
     @Query("UPDATE notes SET is_favorite = :fav, updated_at = :now, pending_sync = 1 WHERE id = :id")
     suspend fun setFavorite(id: String, fav: Boolean, now: Long)
 
+    /** The pen icon on Home cards and the "With drawings" filter read this. */
+    @Query("UPDATE notes SET has_ink = :hasInk, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    suspend fun setHasInk(id: String, hasInk: Boolean, now: Long)
+
     /** Rows waiting to be sent to the server, deleted ones included. */
     @Query("SELECT * FROM notes WHERE pending_sync = 1")
     suspend fun getPending(): List<NoteEntity>
