@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.example.autograph_fe.data.model.BulletBlock
 import com.example.autograph_fe.data.model.ChecklistBlock
 import com.example.autograph_fe.data.model.DividerBlock
+import com.example.autograph_fe.data.model.DrawingSpaceBlock
 import com.example.autograph_fe.data.model.HeadingBlock
 import com.example.autograph_fe.data.model.NoteBlock
 import com.example.autograph_fe.data.model.NoteContent
@@ -220,12 +221,31 @@ fun changeIndent(blocks: List<EditorBlock>, id: String, delta: Int): List<Editor
  * (a new empty paragraph is added if there is nothing to type in there).
  */
 fun insertDivider(blocks: List<EditorBlock>, afterId: String): EditResult {
-    val index = blocks.indexOfFirst { it.id == afterId }
-    if (index == -1) return EditResult(blocks, afterId)
     val dividerId = NoteContentCodec.newBlockId()
     val divider = EditorBlock(id = dividerId, type = EditorBlockType.Divider, original = DividerBlock(dividerId))
+    return insertNonTextBlockAfter(blocks, afterId, divider)
+}
+
+/** Inserts an inline drawing space block under block [afterId]. */
+fun insertDrawingSpace(blocks: List<EditorBlock>, afterId: String, height: Float = 0.45f): EditResult {
+    val spaceId = NoteContentCodec.newBlockId()
+    val space = EditorBlock(
+        id = spaceId,
+        type = EditorBlockType.Unsupported,
+        original = DrawingSpaceBlock(id = spaceId, height = height),
+    )
+    return insertNonTextBlockAfter(blocks, afterId, space)
+}
+
+private fun insertNonTextBlockAfter(
+    blocks: List<EditorBlock>,
+    afterId: String,
+    inserted: EditorBlock,
+): EditResult {
+    val index = blocks.indexOfFirst { it.id == afterId }
+    if (index == -1) return EditResult(blocks, afterId)
     val result = blocks.toMutableList()
-    result.add(index + 1, divider)
+    result.add(index + 1, inserted)
 
     val next = result.getOrNull(index + 2)
     val focusId = if (next != null && next.type.hasText) {

@@ -26,6 +26,7 @@ sealed interface Destination {
     @Serializable
     data class NoteEditor(val noteId: String) : Destination
 
-    /** NEW · TEST ONLY: list of every note (START_AT_EDITOR). Delete when the real Home exists. */
-    @Serializable data object DevNotes : Destination
+    /** Opens one folder in Library. */
+    @Serializable
+    data class FolderDetail(val folderId: String) : Destination
 }

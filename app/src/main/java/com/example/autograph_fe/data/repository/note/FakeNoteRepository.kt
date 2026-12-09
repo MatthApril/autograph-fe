@@ -93,6 +93,10 @@ class FakeNoteRepository(
         edit(id) { it.copy(isFavorite = favorite, updatedAt = now()) }
     }
 
+    override suspend fun moveToFolder(id: String, folderId: String?) {
+        edit(id) { it.copy(folderId = folderId, updatedAt = now()) }
+    }
+
     override suspend fun delete(id: String) {
         notes.update { it - id }
     }

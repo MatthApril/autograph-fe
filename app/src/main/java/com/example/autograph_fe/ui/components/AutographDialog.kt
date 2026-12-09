@@ -1,18 +1,25 @@
 package com.example.autograph_fe.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -47,6 +54,7 @@ fun AutographDialog(
     @DrawableRes iconRes: Int? = null,
     secondaryText: String? = null,
     onSecondaryClick: () -> Unit = onDismissRequest,
+    isDestructive: Boolean = false,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,                              // back button or tap outside
@@ -57,7 +65,7 @@ fun AutographDialog(
         SideEffect { window?.setDimAmount(0.36f) }
 
         val colors = MaterialTheme.colorScheme
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(24.dp)
 
         Column(
             modifier = Modifier
@@ -75,21 +83,67 @@ fun AutographDialog(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .background(AutographTheme.extraColors.halo, RoundedCornerShape(15.dp)),
+                        .background(
+                            color = if (isDestructive) colors.errorContainer else AutographTheme.extraColors.halo,
+                            shape = RoundedCornerShape(15.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(iconRes), contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    Icon(
+                        painterResource(iconRes),
+                        contentDescription = null,
+                        tint = if (isDestructive) colors.error else colors.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 Spacer(Modifier.height(14.dp))
             }
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(20.dp))
-            AutographButton(text = primaryText, onClick = onPrimaryClick, modifier = Modifier.widthIn(min = 160.dp))
-            if (secondaryText != null) {
-                Spacer(Modifier.height(4.dp))
-                TextLink(text = secondaryText, onClick = onSecondaryClick)
+            Spacer(Modifier.height(22.dp))
+            if (isDestructive) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (secondaryText != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryClick,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = colors.surface,
+                                contentColor = colors.onSurface,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 46.dp),
+                        ) {
+                            Text(secondaryText, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onPrimaryClick,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surface,
+                            contentColor = colors.error,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 46.dp),
+                    ) {
+                        Text(primaryText, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            } else {
+                AutographButton(text = primaryText, onClick = onPrimaryClick, modifier = Modifier.widthIn(min = 160.dp))
+                if (secondaryText != null) {
+                    Spacer(Modifier.height(4.dp))
+                    TextLink(text = secondaryText, onClick = onSecondaryClick)
+                }
             }
         }
     }

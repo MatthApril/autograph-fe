@@ -1,9 +1,14 @@
 package com.example.autograph_fe.ui.screens.editor
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,29 +16,44 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.autograph_fe.R
 import com.example.autograph_fe.data.model.ColorHex
+import com.example.autograph_fe.data.model.NoteContentCodec
 import com.example.autograph_fe.data.sample.SampleNotes
 import com.example.autograph_fe.ui.screens.editor.ink.DrawToolbar
 import com.example.autograph_fe.ui.screens.editor.ink.InkCanvas
@@ -41,7 +61,9 @@ import com.example.autograph_fe.ui.screens.editor.ink.LiveStroke
 import com.example.autograph_fe.ui.screens.editor.ink.ModeToggle
 import com.example.autograph_fe.ui.screens.editor.ink.PenSettingsSheet
 import com.example.autograph_fe.ui.screens.editor.ink.inkInput
+import com.example.autograph_fe.ui.screens.library.MoveToFolderSheet
 import com.example.autograph_fe.ui.theme.AutographTheme
+import kotlinx.coroutines.launch
 
 /** UI only: draws [state], reports taps/typing/drawing through [onEvent]. */
 @Composable
@@ -57,6 +79,47 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     // The touch code starts once; these let it always read the newest values
     val latestState by rememberUpdatedState(state)
     val latestOnEvent by rememberUpdatedState(onEvent)
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showTypeHint by remember { mutableStateOf(true) }
+    var showDrawHint by remember { mutableStateOf(true) }
+    var showInsertSheet by remember { mutableStateOf(false) }
+    var showMoveFolderSheet by remember { mutableStateOf(false) }
+
+    val comingSoon: (String) -> Unit = { feature ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(context.getString(R.string.coming_soon_format, feature))
+        }
+    }
+
+    val shareNote: () -> Unit = {
+        val shareTitle = state.title.ifBlank { context.getString(R.string.untitled_note) }
+        val body = NoteContentCodec.toPlainText(state.blocks.toNoteContent())
+        val text = if (body.isBlank()) shareTitle else "$shareTitle\n\n$body"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, shareTitle)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_note)))
+    }
+
+    val wordCount = remember(state.title, state.blocks) {
+        val text = buildString {
+            append(state.title)
+            append(' ')
+            state.blocks.forEach {
+                append(it.value.text)
+                append(' ')
+            }
+        }
+        text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+    val isEmptyNote = state.title.isBlank() &&
+        state.blocks.all { it.value.text.isBlank() } &&
+        state.strokes.isEmpty()
 
     BackHandler { onEvent(EditorEvent.Back) }   // the phone's back gesture also saves first
 
@@ -67,17 +130,58 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
 
     Scaffold(
         containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            EditorTopBar(saveStatus = state.saveStatus, onBack = { onEvent(EditorEvent.Back) }) {
-                if (drawing) {
-                    TextButton(onClick = { onEvent(EditorEvent.Undo) }, enabled = state.canUndo) { Text("↶", fontSize = 22.sp) }
-                    TextButton(onClick = { onEvent(EditorEvent.Redo) }, enabled = state.canRedo) { Text("↷", fontSize = 22.sp) }
+            EditorTopBar(
+                title = state.title,
+                saveStatus = state.saveStatus,
+                onBack = { onEvent(EditorEvent.Back) },
+            ) {
+                IconButton(onClick = { onEvent(EditorEvent.Undo) }, enabled = state.canUndo) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_undo),
+                        contentDescription = stringResource(R.string.undo),
+                        tint = if (state.canUndo) colors.onBackground else colors.onBackground.copy(alpha = 0.3f),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
+                IconButton(onClick = { onEvent(EditorEvent.Redo) }, enabled = state.canRedo) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_redo),
+                        contentDescription = stringResource(R.string.redo),
+                        tint = if (state.canRedo) colors.onBackground else colors.onBackground.copy(alpha = 0.3f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                val listenLabel = stringResource(R.string.listen)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface, RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                        .clickable { comingSoon(listenLabel) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_volume),
+                        contentDescription = null,
+                        tint = colors.onBackground,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = listenLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onBackground,
+                    )
+                }
+                val exportLabel = stringResource(R.string.export_pdf_png)
                 NoteMenu(
-                    isPinned = state.isPinned,
-                    isFavorite = state.isFavorite,
-                    onTogglePin = { onEvent(EditorEvent.TogglePin) },
-                    onToggleFavorite = { onEvent(EditorEvent.ToggleFavorite) },
+                    wordCount = wordCount,
+                    onShare = shareNote,
+                    onExport = { comingSoon(exportLabel) },
+                    onMoveToFolder = { showMoveFolderSheet = true },
                     onDelete = { onEvent(EditorEvent.DeleteNote) },
                 )
             }
@@ -90,6 +194,8 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                     TypeToolbar(
                         focused = state.blocks.firstOrNull { it.id == state.focusedBlockId },
                         onEvent = onEvent,
+                        onOpenInsert = { showInsertSheet = true },
+                        onMicClick = { comingSoon("Dictation") },
                     )
                 }
                 ModeToggle(mode = state.mode, onChange = { onEvent(EditorEvent.SetMode(it)) })
@@ -108,6 +214,14 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surface)
+                    .border(
+                        width = 1.dp,
+                        color = if (drawing) colors.primary.copy(alpha = 0.45f) else colors.outline,
+                        shape = RoundedCornerShape(16.dp),
+                    )
                     .onSizeChanged { pageWidthPx = it.width.toFloat() }
                     .inkInput(
                         enabled = drawing && state.tool != InkTool.Hand,
@@ -126,10 +240,24 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                     ),
             ) {
                 // The PAGE: scrolls. Text below, ink on top, both move together.
+                val ruleColor = colors.outline.copy(alpha = 0.45f)
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(scroll, enabled = !drawing || state.tool == InkTool.Hand),
+                        .verticalScroll(scroll, enabled = !drawing || state.tool == InkTool.Hand)
+                        .drawBehind {
+                            val spacing = 32.dp.toPx()
+                            var y = 64.dp.toPx()
+                            while (y < size.height) {
+                                drawLine(
+                                    color = ruleColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                                y += spacing
+                            }
+                        },
                 ) {
                     EditorPage(state = state, readOnly = drawing, onEvent = onEvent)
                     InkCanvas(
@@ -138,6 +266,20 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                         liveColor = ColorHex.withOpacity(state.currentPen.color, state.currentPen.opacity),
                         liveWidth = state.currentPen.width,
                         modifier = Modifier.matchParentSize(),
+                    )
+                }
+
+                // Subtle dismissible helper pill matching Images 4-8
+                val showHint = if (drawing) showDrawHint else (isEmptyNote && showTypeHint)
+                if (showHint) {
+                    EditorHelperPill(
+                        text = stringResource(if (drawing) R.string.editor_hint_draw else R.string.editor_hint_type),
+                        onDismiss = {
+                            if (drawing) showDrawHint = false else showTypeHint = false
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp, start = 16.dp, end = 16.dp),
                     )
                 }
             }
@@ -150,6 +292,30 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
             settings = state.currentPen,
             onChange = { onEvent(EditorEvent.PenSettingsChanged(it)) },
             onDismiss = { onEvent(EditorEvent.ClosePenSheet) },
+        )
+    }
+
+    if (showInsertSheet) {
+        val imageLabel = stringResource(R.string.insert_image)
+        val tableLabel = stringResource(R.string.insert_table)
+        val scanLabel = stringResource(R.string.insert_scan_whiteboard)
+        InsertBottomSheet(
+            onDismiss = { showInsertSheet = false },
+            onInsertImage = { comingSoon(imageLabel) },
+            onInsertChecklist = { onEvent(EditorEvent.SetBlockType(EditorBlockType.Checklist)) },
+            onInsertTable = { comingSoon(tableLabel) },
+            onInsertDivider = { onEvent(EditorEvent.InsertDivider) },
+            onInsertDrawingSpace = { onEvent(EditorEvent.InsertDrawingSpace) },
+            onScanWhiteboard = { comingSoon(scanLabel) },
+        )
+    }
+
+    if (showMoveFolderSheet) {
+        MoveToFolderSheet(
+            folders = state.folders,
+            currentFolderId = state.folderId,
+            onSelectFolder = { folderId -> onEvent(EditorEvent.MoveToFolder(folderId)) },
+            onDismiss = { showMoveFolderSheet = false },
         )
     }
 }
@@ -175,6 +341,44 @@ fun EditorPage(state: EditorUiState, readOnly: Boolean, onEvent: (EditorEvent) -
             }
         }
         Spacer(Modifier.height(400.dp))   // room to keep writing (and drawing) below the text
+    }
+}
+
+@Composable
+private fun EditorHelperPill(
+    text: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.surface.copy(alpha = 0.96f))
+            .border(1.dp, colors.outline, CircleShape)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_edit),
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.clear),
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 

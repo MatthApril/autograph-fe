@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autograph_fe.AutographApp
 import com.example.autograph_fe.data.remote.ApiService
 import com.example.autograph_fe.data.repository.auth.AuthRepository
+import com.example.autograph_fe.data.repository.profile.ProfileRepository
 import com.example.autograph_fe.ui.auth.GoogleAuthManager
 import com.example.autograph_fe.ui.util.UiText
 import com.example.autograph_fe.ui.util.toUiText
@@ -30,6 +31,7 @@ data class LoginUiState(
 
 class LoginViewModel(
     private val authRepository: AuthRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -78,7 +80,8 @@ class LoginViewModel(
             }
 
             authRepository.logIn(state.email.trim(), state.password)
-                .onSuccess {
+                .onSuccess { user ->
+                    profileRepository.saveLoggedInUser(user)
                     _uiState.update {
                         it.copy(isLoading = false)
                     }
@@ -145,7 +148,7 @@ class LoginViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as AutographApp
-                LoginViewModel(app.authRepository)
+                LoginViewModel(app.authRepository, app.profileRepository)
             }
         }
     }

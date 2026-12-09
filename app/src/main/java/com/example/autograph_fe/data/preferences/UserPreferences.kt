@@ -5,12 +5,22 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.autograph_fe.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 // Must be at the top level of the file, outside the class: it creates ONE DataStore for the whole app
 private val Context.dataStore by preferencesDataStore(name = "user_preferences")
+
+interface RecentSearch {
+    val recentSearches: Flow<List<String>>
+    suspend fun addRecentSearch(query: String)
+    suspend fun removeRecentSearch(query: String)
+    suspend fun clearRecentSearches()
+}
 
 /** One drawing tool's settings: [color] = RGB Int, [width] = page widths, [opacity] = 0..1. */
 data class PenSettings(val color: Int, val width: Float, val opacity: Float) {
@@ -20,11 +30,16 @@ data class PenSettings(val color: Int, val width: Float, val opacity: Float) {
     }
 }
 
-class UserPreferences(private val context: Context) {
+class UserPreferences(private val context: Context) : RecentSearch {
 
     private object Keys {
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+        val RECENT_SEARCHES_MAX = intPreferencesKey("recent_searches_max")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_EMAIL = stringPreferencesKey("profile_email")
+        val PROFILE_PHOTO_URI = stringPreferencesKey("profile_photo_uri")
     }
 
     val hasSeenOnboarding: Flow<Boolean> = context.dataStore.data
@@ -40,6 +55,50 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setDarkTheme(isDark: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.DARK_THEME] = isDark }
+    }
+
+    suspend fun clearDarkTheme() {
+        context.dataStore.edit { prefs -> prefs.remove(Keys.DARK_THEME) }
+    }
+
+    // ---------------- Profile (saved on login & editable offline) ----------------
+
+    val profile: Flow<UserProfile?> = context.dataStore.data.map { prefs ->
+        val name = prefs[Keys.PROFILE_NAME]
+        val email = prefs[Keys.PROFILE_EMAIL]
+        val photoUri = prefs[Keys.PROFILE_PHOTO_URI]
+        if (name == null && email == null && photoUri == null) null
+        else UserProfile(
+            name = name.orEmpty(),
+            email = email.orEmpty(),
+            photoUri = photoUri,
+        )
+    }
+
+    suspend fun saveProfile(name: String, email: String, photoUri: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_NAME] = name
+            prefs[Keys.PROFILE_EMAIL] = email
+            if (photoUri != null) prefs[Keys.PROFILE_PHOTO_URI] = photoUri
+            else prefs.remove(Keys.PROFILE_PHOTO_URI)
+        }
+    }
+
+    suspend fun updateProfile(name: String, photoUri: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_NAME] = name
+            if (photoUri != null) prefs[Keys.PROFILE_PHOTO_URI] = photoUri
+            else prefs.remove(Keys.PROFILE_PHOTO_URI)
+        }
+    }
+
+    suspend fun clearAccountData() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.PROFILE_NAME)
+            prefs.remove(Keys.PROFILE_EMAIL)
+            prefs.remove(Keys.PROFILE_PHOTO_URI)
+            prefs.remove(Keys.RECENT_SEARCHES)
+        }
     }
 
     // ---------------- NEW: drawing tool settings ----------------
@@ -58,5 +117,50 @@ class UserPreferences(private val context: Context) {
             prefs[floatPreferencesKey("${tool}_width")] = settings.width
             prefs[floatPreferencesKey("${tool}_opacity")] = settings.opacity
         }
+    }
+
+    override val recentSearches: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        decodeSearches(prefs[Keys.RECENT_SEARCHES])
+    }
+
+    override suspend fun addRecentSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val max = (prefs[Keys.RECENT_SEARCHES_MAX] ?: DEFAULT_MAX_RECENT_SEARCHES).coerceAtLeast(1)
+            val current = decodeSearches(prefs[Keys.RECENT_SEARCHES])
+            val updated = buildList {
+                add(trimmed)
+                current.filterNot { it.equals(trimmed, ignoreCase = true) }.forEach { add(it) }
+            }.take(max)
+            prefs[Keys.RECENT_SEARCHES] = Json.encodeToString(updated)
+        }
+    }
+
+    override suspend fun removeRecentSearch(query: String) {
+        context.dataStore.edit { prefs ->
+            val updated = decodeSearches(prefs[Keys.RECENT_SEARCHES])
+                .filterNot { it.equals(query, ignoreCase = true) }
+            prefs[Keys.RECENT_SEARCHES] = Json.encodeToString(updated)
+        }
+    }
+
+    override suspend fun clearRecentSearches() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.RECENT_SEARCHES)
+        }
+    }
+
+    private fun decodeSearches(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            Json.decodeFromString<List<String>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_RECENT_SEARCHES = 10
     }
 }

@@ -1,6 +1,7 @@
 package com.example.autograph_fe.ui.screens.editor
 
 import androidx.compose.ui.text.input.TextFieldValue
+import com.example.autograph_fe.data.model.Folder
 import com.example.autograph_fe.data.model.InkStroke
 import com.example.autograph_fe.data.model.NoteBlock
 import com.example.autograph_fe.data.model.Span
@@ -45,6 +46,8 @@ data class EditorUiState(
     val saveStatus: SaveStatus = SaveStatus.Idle,
     val isPinned: Boolean = false,
     val isFavorite: Boolean = false,
+    val folderId: String? = null,
+    val folders: List<Folder> = emptyList(),
     // ---- NEW in C: drawing ----
     val mode: EditorMode = EditorMode.Type,
     val tool: InkTool = InkTool.Pen,
@@ -75,8 +78,10 @@ sealed interface EditorEvent {
     /** Bullets only: +1 = nest deeper, -1 = less deep. */
     data class Indent(val delta: Int) : EditorEvent
     data object InsertDivider : EditorEvent
+    data object InsertDrawingSpace : EditorEvent
     data object TogglePin : EditorEvent
     data object ToggleFavorite : EditorEvent
+    data class MoveToFolder(val folderId: String?) : EditorEvent
     data object DeleteNote : EditorEvent
     // ---- NEW in C: drawing ----
     data class SetMode(val mode: EditorMode) : EditorEvent

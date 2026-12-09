@@ -11,6 +11,7 @@ import com.example.autograph_fe.data.model.ColorHex
 import com.example.autograph_fe.data.model.InkStroke
 import com.example.autograph_fe.data.model.InkTools
 import com.example.autograph_fe.data.preferences.UserPreferences
+import com.example.autograph_fe.data.repository.folder.FolderRepository
 import com.example.autograph_fe.data.repository.ink.InkRepository
 import com.example.autograph_fe.data.repository.note.NoteRepository
 import kotlinx.coroutines.CancellationException
@@ -28,17 +29,21 @@ import kotlinx.coroutines.sync.withLock
 
 /** How close (in page widths) the eraser must come to a stroke to remove it. */
 private const val ERASER_RADIUS = 0.02f
+private const val MAX_TEXT_UNDO = 50
 
-/** One step on the undo / redo stacks. */
+/** One step on the ink undo / redo stacks. */
 private sealed interface InkAction {
     data class Added(val id: String) : InkAction
     data class Erased(val ids: List<String>) : InkAction
 }
 
+private data class TextSnapshot(val title: String, val blocks: List<EditorBlock>)
+
 @OptIn(FlowPreview::class)
 class NoteEditorViewModel(
     private val noteId: String,
     private val notes: NoteRepository,
+    private val folders: FolderRepository,
     private val ink: InkRepository,          // NEW in C
     private val prefs: UserPreferences,      // NEW in C
 ) : ViewModel() {
@@ -58,6 +63,8 @@ class NoteEditorViewModel(
     private val erasedThisSwipe = mutableListOf<String>()
     private val undoStack = ArrayDeque<InkAction>()
     private val redoStack = ArrayDeque<InkAction>()
+    private val textUndoStack = ArrayDeque<TextSnapshot>()
+    private val textRedoStack = ArrayDeque<TextSnapshot>()
     private val inkLock = Mutex()                              // one ink write at a time, in order
 
     init {
@@ -82,6 +89,9 @@ class NoteEditorViewModel(
         viewModelScope.launch {
             prefs.penSettings(InkTools.HIGHLIGHTER).filterNotNull().collect { s -> _state.update { it.copy(highlighter = s) } }
         }
+        viewModelScope.launch {
+            folders.observeFolders().collect { list -> _state.update { it.copy(folders = list) } }
+        }
     }
 
     /** Load ONCE. Watching Room here would jump the cursor after every autosave. */
@@ -98,6 +108,7 @@ class NoteEditorViewModel(
                 blocks = note.content.toEditorBlocks(),
                 isPinned = note.pinnedAt != null,
                 isFavorite = note.isFavorite,
+                folderId = note.folderId,
             )
         }
     }
@@ -105,6 +116,7 @@ class NoteEditorViewModel(
     fun onEvent(event: EditorEvent) {
         when (event) {
             is EditorEvent.TitleChanged -> {
+                if (event.title != _state.value.title) pushTextUndo()
                 _state.update { it.copy(title = event.title) }
                 requestSave()
             }
@@ -112,20 +124,24 @@ class NoteEditorViewModel(
             is EditorEvent.BlockFocused -> _state.update { it.copy(focusedBlockId = event.id) }
             is EditorEvent.BackspaceAtStart -> {
                 val result = backspaceAtStart(_state.value.blocks, event.id) ?: return
+                pushTextUndo()
                 moveFocus(result)
                 requestSave()
             }
             is EditorEvent.ToggleChecked -> {
+                pushTextUndo()
                 _state.update { it.copy(blocks = toggleChecked(it.blocks, event.id)) }
                 requestSave()
             }
             is EditorEvent.SetBlockType -> {
-                val id = _state.value.focusedBlockId ?: return
-                _state.update { it.copy(blocks = changeType(it.blocks, id, event.type)) }
+                val id = _state.value.focusedBlockId ?: _state.value.blocks.lastOrNull { it.type.hasText }?.id ?: return
+                pushTextUndo()
+                _state.update { it.copy(blocks = changeType(it.blocks, id, event.type), focusedBlockId = id) }
                 requestSave()
             }
             EditorEvent.DeleteBlock -> {
                 val id = _state.value.focusedBlockId ?: return
+                pushTextUndo()
                 moveFocus(deleteBlock(_state.value.blocks, id))
                 requestSave()
             }
@@ -134,26 +150,39 @@ class NoteEditorViewModel(
                 val block = _state.value.blocks.firstOrNull { it.id == id } ?: return
                 val styled = toggleStyle(block, event.style, event.value)
                 if (styled == block) return                       // nothing selected
+                pushTextUndo()
                 _state.update { s -> s.copy(blocks = s.blocks.map { if (it.id == id) styled else it }) }
                 requestSave()
             }
             is EditorEvent.Indent -> {
                 val id = _state.value.focusedBlockId ?: return
+                pushTextUndo()
                 _state.update { it.copy(blocks = changeIndent(it.blocks, id, event.delta)) }
                 requestSave()
             }
             EditorEvent.InsertDivider -> {
-                val id = _state.value.focusedBlockId ?: return
+                val id = _state.value.focusedBlockId ?: _state.value.blocks.lastOrNull()?.id ?: return
+                pushTextUndo()
                 moveFocus(insertDivider(_state.value.blocks, id))
+                requestSave()
+            }
+            EditorEvent.InsertDrawingSpace -> {
+                val id = _state.value.focusedBlockId ?: _state.value.blocks.lastOrNull()?.id ?: return
+                pushTextUndo()
+                moveFocus(insertDrawingSpace(_state.value.blocks, id))
                 requestSave()
             }
             EditorEvent.TogglePin -> togglePin()
             EditorEvent.ToggleFavorite -> toggleFavorite()
+            is EditorEvent.MoveToFolder -> moveToFolder(event.folderId)
             // Back and DeleteNote need navigation, so NoteEditorRoute handles them
             EditorEvent.Back, EditorEvent.DeleteNote -> Unit
 
             // ---- NEW in C ----
-            is EditorEvent.SetMode -> _state.update { it.copy(mode = event.mode, showPenSheet = false) }
+            is EditorEvent.SetMode -> {
+                _state.update { it.copy(mode = event.mode, showPenSheet = false) }
+                updateUndoButtons()
+            }
             is EditorEvent.SelectTool -> selectTool(event.tool)
             is EditorEvent.PenSettingsChanged -> _state.update {
                 if (it.tool == InkTool.Highlighter) it.copy(highlighter = event.settings) else it.copy(pen = event.settings)
@@ -169,6 +198,7 @@ class NoteEditorViewModel(
 
     private fun onBlockChanged(id: String, value: TextFieldValue) {
         val old = _state.value.blocks.firstOrNull { it.id == id } ?: return
+        if (old.value.text != value.text) pushTextUndo()
         val result = applyTextChange(_state.value.blocks, id, value)
         if (result.focusId != id) moveFocus(result)                 // Enter created a new block
         else _state.update { it.copy(blocks = result.blocks) }
@@ -191,6 +221,11 @@ class NoteEditorViewModel(
         val favorite = !_state.value.isFavorite
         _state.update { it.copy(isFavorite = favorite) }
         viewModelScope.launch { notes.setFavorite(noteId, favorite) }
+    }
+
+    private fun moveToFolder(folderId: String?) {
+        _state.update { it.copy(folderId = folderId) }
+        viewModelScope.launch { notes.moveToFolder(noteId, folderId) }
     }
 
     // ---------------- Drawing (NEW in C) ----------------
@@ -247,6 +282,15 @@ class NoteEditorViewModel(
     }
 
     private fun undo() {
+        if (_state.value.mode == EditorMode.Type) {
+            val prev = textUndoStack.removeLastOrNull() ?: return
+            val s = _state.value
+            textRedoStack.addLast(TextSnapshot(s.title, s.blocks))
+            _state.update { it.copy(title = prev.title, blocks = prev.blocks) }
+            updateUndoButtons()
+            requestSave()
+            return
+        }
         val action = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(action)
         updateUndoButtons()
@@ -261,6 +305,15 @@ class NoteEditorViewModel(
     }
 
     private fun redo() {
+        if (_state.value.mode == EditorMode.Type) {
+            val next = textRedoStack.removeLastOrNull() ?: return
+            val s = _state.value
+            textUndoStack.addLast(TextSnapshot(s.title, s.blocks))
+            _state.update { it.copy(title = next.title, blocks = next.blocks) }
+            updateUndoButtons()
+            requestSave()
+            return
+        }
         val action = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(action)
         updateUndoButtons()
@@ -274,6 +327,14 @@ class NoteEditorViewModel(
         }
     }
 
+    private fun pushTextUndo() {
+        val s = _state.value
+        if (textUndoStack.size >= MAX_TEXT_UNDO) textUndoStack.removeFirst()
+        textUndoStack.addLast(TextSnapshot(s.title, s.blocks))
+        textRedoStack.clear()
+        updateUndoButtons()
+    }
+
     private fun pushUndo(action: InkAction) {
         undoStack.addLast(action)
         redoStack.clear()          // a new action makes the old "future" impossible
@@ -281,7 +342,13 @@ class NoteEditorViewModel(
     }
 
     private fun updateUndoButtons() {
-        _state.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty()) }
+        _state.update { s ->
+            if (s.mode == EditorMode.Draw) {
+                s.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
+            } else {
+                s.copy(canUndo = textUndoStack.isNotEmpty(), canRedo = textRedoStack.isNotEmpty())
+            }
+        }
     }
 
     private fun publishStrokes() {
@@ -342,7 +409,7 @@ class NoteEditorViewModel(
         fun factory(noteId: String) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as AutographApp
-                NoteEditorViewModel(noteId, app.noteRepository, app.inkRepository, app.userPreferences)
+                NoteEditorViewModel(noteId, app.noteRepository, app.folderRepository, app.inkRepository, app.userPreferences)
             }
         }
     }

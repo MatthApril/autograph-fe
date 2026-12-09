@@ -1,5 +1,7 @@
 package com.example.autograph_fe.ui.screens.editor
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,22 +25,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +61,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.autograph_fe.R
@@ -73,7 +71,9 @@ import com.example.autograph_fe.data.model.Palette
 import com.example.autograph_fe.data.model.Span
 import com.example.autograph_fe.data.model.SpanStyles
 import com.example.autograph_fe.data.model.TableBlock
+import com.example.autograph_fe.ui.components.EditorOverflowMenu
 import com.example.autograph_fe.ui.theme.Amber
+import com.example.autograph_fe.ui.theme.AutographTheme
 import com.example.autograph_fe.ui.theme.Danger
 import com.example.autograph_fe.ui.theme.Green
 import com.example.autograph_fe.ui.theme.IndigoDeep
@@ -122,6 +122,7 @@ private fun Span.toSpanStyle(): SpanStyle = when (style) {
 
 @Composable
 fun EditorTopBar(
+    title: String,
     saveStatus: SaveStatus,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
@@ -133,7 +134,7 @@ fun EditorTopBar(
             .fillMaxWidth()
             .background(colors.background)
             .statusBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
         IconButton(onClick = onBack) {
             Icon(
@@ -142,17 +143,51 @@ fun EditorTopBar(
                 tint = colors.onBackground,
             )
         }
-        Text(
-            text = when (saveStatus) {
-                SaveStatus.Saving -> "Saving…"
-                SaveStatus.Saved -> "Saved"
-                SaveStatus.Error -> "Couldn't save"
-                SaveStatus.Idle -> ""
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = if (saveStatus == SaveStatus.Error) colors.error else colors.onBackground.copy(alpha = 0.55f),
-        )
-        Spacer(Modifier.weight(1f))
+        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+            Text(
+                text = title.ifBlank { stringResource(R.string.untitled_note) },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = SourceSerif,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                ),
+                color = if (title.isBlank()) colors.onBackground.copy(alpha = 0.45f) else colors.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (saveStatus != SaveStatus.Idle) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (saveStatus == SaveStatus.Saved) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = AutographTheme.extraColors.success,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    Text(
+                        text = when (saveStatus) {
+                            SaveStatus.Saving -> "Saving…"
+                            SaveStatus.Saved -> "Saved"
+                            SaveStatus.Error -> "Couldn't save"
+                            SaveStatus.Idle -> ""
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        color = when (saveStatus) {
+                            SaveStatus.Error -> colors.error
+                            SaveStatus.Saved -> AutographTheme.extraColors.success
+                            else -> colors.onBackground.copy(alpha = 0.55f)
+                        },
+                    )
+                }
+            }
+        }
         actions()
     }
 }
@@ -161,46 +196,19 @@ fun EditorTopBar(
 
 @Composable
 fun NoteMenu(
-    isPinned: Boolean,
-    isFavorite: Boolean,
-    onTogglePin: () -> Unit,
-    onToggleFavorite: () -> Unit,
+    wordCount: Int,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    onMoveToFolder: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    Box {
-        TextButton(onClick = { open = true }) { Text("⋯", fontSize = 22.sp) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(if (isPinned) "Unpin" else "Pin") },
-                onClick = { open = false; onTogglePin() },
-            )
-            DropdownMenuItem(
-                text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites") },
-                onClick = { open = false; onToggleFavorite() },
-            )
-            DropdownMenuItem(
-                text = { Text("Delete note", color = MaterialTheme.colorScheme.error) },
-                onClick = { open = false; confirmDelete = true },
-            )
-        }
-    }
-
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this note?") },
-            text = { Text("It will be removed from your notes.") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete() }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
-    }
+    EditorOverflowMenu(
+        wordCount = wordCount,
+        onShare = onShare,
+        onExport = onExport,
+        onMoveToFolder = onMoveToFolder,
+        onDelete = onDelete,
+    )
 }
 
 // ---------------- Title ----------------
@@ -410,7 +418,13 @@ private fun TableGrid(table: TableBlock) {
  * - words selected   -> WORD tools: B, I and 5 colors (they touch only the selected letters)
  */
 @Composable
-fun TypeToolbar(focused: EditorBlock?, onEvent: (EditorEvent) -> Unit) {
+fun TypeToolbar(
+    focused: EditorBlock?,
+    onEvent: (EditorEvent) -> Unit,
+    onOpenInsert: () -> Unit,
+    onMicClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     val type = focused?.type
     val editable = type != null && type.hasText
     val selection = focused?.value?.selection
@@ -425,12 +439,17 @@ fun TypeToolbar(focused: EditorBlock?, onEvent: (EditorEvent) -> Unit) {
             fun active(style: String, value: String? = null) =
                 hasStyle(spans, selection!!.min, selection.max, style, value)
 
-            ToolChip("B", selected = active(SpanStyles.BOLD)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.BOLD)) }
-            ToolChip("I", selected = active(SpanStyles.ITALIC)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.ITALIC)) }
-            Spacer(Modifier.width(6.dp))
-            listOf(Palette.INDIGO, Palette.AMBER, Palette.RED, Palette.TEAL, Palette.GREEN).forEach { name ->
-                ColorDot(color = paletteColor(name), selected = active(SpanStyles.COLOR, name), enabled = true) {
-                    onEvent(EditorEvent.ToggleStyle(SpanStyles.COLOR, name))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            ) {
+                ToolChip("B", selected = active(SpanStyles.BOLD)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.BOLD)) }
+                ToolChip("I", selected = active(SpanStyles.ITALIC)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.ITALIC)) }
+                Spacer(Modifier.width(6.dp))
+                listOf(Palette.INDIGO, Palette.AMBER, Palette.RED, Palette.TEAL, Palette.GREEN).forEach { name ->
+                    ColorDot(color = paletteColor(name), selected = active(SpanStyles.COLOR, name), enabled = true) {
+                        onEvent(EditorEvent.ToggleStyle(SpanStyles.COLOR, name))
+                    }
                 }
             }
         } else {
@@ -441,19 +460,204 @@ fun TypeToolbar(focused: EditorBlock?, onEvent: (EditorEvent) -> Unit) {
             ) {
                 listOf(
                     "¶" to EditorBlockType.Paragraph,
-                    "H" to EditorBlockType.Heading,
+                    "H₂" to EditorBlockType.Heading,
                     "☑" to EditorBlockType.Checklist,
                     "•" to EditorBlockType.Bullet,
                     "❝" to EditorBlockType.Quote,
                 ).forEach { (label, t) ->
                     ToolChip(label, selected = type == t, enabled = editable) { onEvent(EditorEvent.SetBlockType(t)) }
                 }
-                ToolChip("―", selected = false, enabled = editable) { onEvent(EditorEvent.InsertDivider) }
                 ToolChip("⇤", selected = false, enabled = type == EditorBlockType.Bullet) { onEvent(EditorEvent.Indent(-1)) }
                 ToolChip("⇥", selected = false, enabled = type == EditorBlockType.Bullet) { onEvent(EditorEvent.Indent(+1)) }
             }
-            ToolChip("Delete", selected = false, enabled = editable) { onEvent(EditorEvent.DeleteBlock) }
         }
+
+        // "+ Insert" pill (replaces "Delete" per Image 4)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.onSurface.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenInsert)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_add),
+                contentDescription = null,
+                tint = colors.onSurface,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.insert),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurface,
+            )
+        }
+        IconButton(onClick = onMicClick, modifier = Modifier.size(36.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_mic),
+                contentDescription = null,
+                tint = colors.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InsertBottomSheet(
+    onDismiss: () -> Unit,
+    onInsertImage: () -> Unit,
+    onInsertChecklist: () -> Unit,
+    onInsertTable: () -> Unit,
+    onInsertDivider: () -> Unit,
+    onInsertDrawingSpace: () -> Unit,
+    onScanWhiteboard: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.add_to_page),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.insert),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.onSurface,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.clear),
+                        tint = colors.onSurface,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                InsertTile(
+                    iconRes = R.drawable.ic_image,
+                    labelRes = R.string.insert_image,
+                    onClick = { onDismiss(); onInsertImage() },
+                    modifier = Modifier.weight(1f),
+                )
+                InsertTile(
+                    iconRes = R.drawable.ic_check,
+                    labelRes = R.string.insert_checklist,
+                    onClick = { onDismiss(); onInsertChecklist() },
+                    modifier = Modifier.weight(1f),
+                )
+                InsertTile(
+                    iconRes = R.drawable.ic_grid_view,
+                    labelRes = R.string.insert_table,
+                    onClick = { onDismiss(); onInsertTable() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                InsertTile(
+                    iconRes = R.drawable.ic_more_horiz,
+                    labelRes = R.string.insert_divider,
+                    onClick = { onDismiss(); onInsertDivider() },
+                    modifier = Modifier.weight(1f),
+                )
+                InsertTile(
+                    iconRes = R.drawable.ic_edit,
+                    labelRes = R.string.insert_drawing_space,
+                    onClick = { onDismiss(); onInsertDrawingSpace() },
+                    modifier = Modifier.weight(1f),
+                )
+                InsertTile(
+                    iconRes = R.drawable.ic_scan,
+                    labelRes = R.string.insert_scan_whiteboard,
+                    onClick = { onDismiss(); onScanWhiteboard() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = stringResource(R.string.insert_drawing_space_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InsertTile(
+    @DrawableRes iconRes: Int,
+    @StringRes labelRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clip(shape)
+            .background(colors.surface, shape)
+            .border(1.dp, colors.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 16.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(AutographTheme.extraColors.halo),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

@@ -1,5 +1,8 @@
 package com.example.autograph_fe.data.sample
 
+import com.example.autograph_fe.data.model.Folder
+import com.example.autograph_fe.data.model.FolderColors
+import com.example.autograph_fe.data.model.FolderIcons
 import com.example.autograph_fe.data.model.Note
 import com.example.autograph_fe.data.model.NoteContentCodec
 
@@ -102,4 +105,13 @@ object SampleNotes {
             updatedAt = updatedAt,
         )
     }
+}
+
+object SampleFolders {
+    val all: List<Folder> = listOf(
+        Folder(id = "folder-work", name = "Work & ideas", color = FolderColors.INDIGO, icon = FolderIcons.FOLDER, sortOrder = 0, noteCount = 0),
+        Folder(id = "folder-personal", name = "Personal", color = FolderColors.AMBER, icon = FolderIcons.HEART, sortOrder = 1, noteCount = 0),
+        Folder(id = "folder-reading", name = "Reading notes", color = FolderColors.GREEN, icon = FolderIcons.BOOK, sortOrder = 2, noteCount = 0),
+        Folder(id = "folder-archive", name = "Archive", color = FolderColors.GRAY, icon = FolderIcons.FOLDER, sortOrder = 3, noteCount = 0),
+    )
 }

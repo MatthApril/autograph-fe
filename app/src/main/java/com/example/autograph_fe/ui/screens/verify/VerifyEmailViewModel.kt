@@ -13,6 +13,7 @@ import com.example.autograph_fe.AutographApp
 import com.example.autograph_fe.R
 import com.example.autograph_fe.data.repository.auth.AuthError
 import com.example.autograph_fe.data.repository.auth.AuthRepository
+import com.example.autograph_fe.data.repository.profile.ProfileRepository
 import com.example.autograph_fe.models.User
 import com.example.autograph_fe.ui.components.OTP_LENGTH
 import com.example.autograph_fe.ui.navigation.Destination
@@ -47,6 +48,7 @@ data class VerifyEmailUiState(
 class VerifyEmailViewModel(
     savedStateHandle: SavedStateHandle,
     private val authRepository: AuthRepository,
+    private val profileRepository: ProfileRepository,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
 
@@ -80,6 +82,7 @@ class VerifyEmailViewModel(
             authRepository.verifyEmail(state.email, state.code)
                 .onSuccess { user ->
                     countdownJob?.cancel()
+                    profileRepository.saveLoggedInUser(user)
                     _uiState.update { it.copy(isVerifying = false) }
                     onVerified(user)
                 }
@@ -180,7 +183,7 @@ class VerifyEmailViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as AutographApp
-                VerifyEmailViewModel(createSavedStateHandle(), app.authRepository)
+                VerifyEmailViewModel(createSavedStateHandle(), app.authRepository, app.profileRepository)
             }
         }
     }

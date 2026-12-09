@@ -31,9 +31,12 @@ class MainActivity : ComponentActivity() {
                 AutographNavHost(
                     hasSeenOnboarding = hasSeenOnboarding,
                     isDarkTheme = isDark,
+                    darkThemeMode = savedDarkTheme,
                     onToggleTheme = { appViewModel.setDarkTheme(!isDark) },
+                    onSelectThemeMode = { mode -> appViewModel.setDarkTheme(mode) },
+                    onLogOut = { onDone -> appViewModel.logOut(onDone) },
                     startDestination = if (BuildConfig.DEBUG && BuildConfig.START_AT_EDITOR)
-                        Destination.DevNotes else Destination.Welcome,
+                        Destination.Home else Destination.Welcome,
                 )
             }
         }

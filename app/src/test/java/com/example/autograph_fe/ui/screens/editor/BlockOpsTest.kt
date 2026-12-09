@@ -116,6 +116,13 @@ class BlockOpsTest {
     }
 
     @Test
+    fun insertDrawingSpace_addsUnsupportedDrawingBlockAndParagraph() {
+        val r = insertDrawingSpace(listOf(para("a", "x")), "a")
+        assertEquals(listOf(EditorBlockType.Paragraph, EditorBlockType.Unsupported, EditorBlockType.Paragraph), r.blocks.map { it.type })
+        assertEquals(r.blocks[2].id, r.focusId)
+    }
+
+    @Test
     fun indent_staysBetweenZeroAndMax() {
         var blocks = listOf(bullet("a", "x"))
         repeat(10) { blocks = changeIndent(blocks, "a", +1) }

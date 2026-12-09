@@ -1,13 +1,6 @@
 package com.example.autograph_fe.ui.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -16,7 +9,8 @@ import androidx.navigation.toRoute
 import com.example.autograph_fe.ui.screens.auth.LoginRoute
 import com.example.autograph_fe.ui.screens.editor.NoteEditorRoute
 import com.example.autograph_fe.ui.screens.auth.RegisterRoute
-import com.example.autograph_fe.ui.screens.devnotes.DevNotesRoute
+import com.example.autograph_fe.ui.screens.home.HomeRoute
+import com.example.autograph_fe.ui.screens.library.FolderDetailRoute
 import com.example.autograph_fe.ui.screens.onboarding.OnboardingRoute
 import com.example.autograph_fe.ui.screens.verify.VerifiedRoute
 import com.example.autograph_fe.ui.screens.verify.VerifyEmailRoute
@@ -26,7 +20,10 @@ import com.example.autograph_fe.ui.screens.welcome.WelcomeScreen
 fun AutographNavHost(
     hasSeenOnboarding: Boolean,
     isDarkTheme: Boolean,
+    darkThemeMode: Boolean?,
     onToggleTheme: () -> Unit,
+    onSelectThemeMode: (Boolean?) -> Unit,
+    onLogOut: (onLoggedOut: () -> Unit) -> Unit,
     startDestination: Destination = Destination.Welcome,
     navController: NavHostController = rememberNavController(),
 ) {
@@ -129,24 +126,27 @@ fun AutographNavHost(
         }
 
         composable<Destination.Home> {
-            // Placeholder until the real Home screen exists
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Home",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+            HomeRoute(
+                darkThemeMode = darkThemeMode,
+                onSelectThemeMode = onSelectThemeMode,
+                onOpenNote = { id -> navController.navigate(Destination.NoteEditor(id)) },
+                onOpenFolder = { id -> navController.navigate(Destination.FolderDetail(id)) },
+                onLogOut = {
+                    onLogOut {
+                        navController.navigate(Destination.Welcome) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+            )
         }
 
-        // TEST ONLY: the note list that START_AT_EDITOR opens. Delete when the real Home exists.
-        composable<Destination.DevNotes> {
-            DevNotesRoute(onOpenNote = { id -> navController.navigate(Destination.NoteEditor(id)) })
+        composable<Destination.FolderDetail> { entry ->
+            FolderDetailRoute(
+                folderId = entry.toRoute<Destination.FolderDetail>().folderId,
+                onBack = { navController.popBackStack() },
+                onOpenNote = { id -> navController.navigate(Destination.NoteEditor(id)) },
+            )
         }
 
         composable<Destination.NoteEditor> { entry ->

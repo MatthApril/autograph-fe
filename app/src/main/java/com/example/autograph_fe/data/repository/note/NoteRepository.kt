@@ -26,6 +26,7 @@ interface NoteRepository {
 
     suspend fun setPinned(id: String, pinned: Boolean)
     suspend fun setFavorite(id: String, favorite: Boolean)
+    suspend fun moveToFolder(id: String, folderId: String?)
 
     /** Soft delete: the note disappears from every list. */
     suspend fun delete(id: String)

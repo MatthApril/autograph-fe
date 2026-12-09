@@ -13,11 +13,17 @@ import com.example.autograph_fe.data.remote.RetrofitClient
 import com.example.autograph_fe.data.repository.auth.AuthRepository
 import com.example.autograph_fe.data.repository.auth.FakeAuthRepository
 import com.example.autograph_fe.data.repository.auth.RemoteAuthRepository
+import com.example.autograph_fe.data.repository.folder.FakeFolderRepository
+import com.example.autograph_fe.data.repository.folder.FolderRepository
+import com.example.autograph_fe.data.repository.folder.RoomFolderRepository
 import com.example.autograph_fe.data.repository.ink.InkRepository
 import com.example.autograph_fe.data.repository.ink.RoomInkRepository
 import com.example.autograph_fe.data.repository.note.FakeNoteRepository
 import com.example.autograph_fe.data.repository.note.NoteRepository
 import com.example.autograph_fe.data.repository.note.RoomNoteRepository
+import com.example.autograph_fe.data.repository.profile.FakeProfileRepository
+import com.example.autograph_fe.data.repository.profile.ProfileRepository
+import com.example.autograph_fe.data.sample.SampleFolders
 import com.example.autograph_fe.data.sample.SampleNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +65,18 @@ class AutographApp : Application() {
 
     val inkRepository: InkRepository by lazy {
         RoomInkRepository(database.inkStrokeDao(), database.noteDao())
+    }
+
+    val folderRepository: FolderRepository by lazy {
+        if (USE_FAKE_NOTES) {
+            FakeFolderRepository(SampleFolders.all)
+        } else {
+            RoomFolderRepository(database, database.folderDao(), database.noteDao())
+        }
+    }
+
+    val profileRepository: ProfileRepository by lazy {
+        FakeProfileRepository(userPreferences)
     }
 
     override fun onCreate() {

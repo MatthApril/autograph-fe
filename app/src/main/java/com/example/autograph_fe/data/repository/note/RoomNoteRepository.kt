@@ -85,6 +85,10 @@ class RoomNoteRepository(
         dao.setFavorite(id, fav = favorite, now = now())
     }
 
+    override suspend fun moveToFolder(id: String, folderId: String?) {
+        dao.setFolder(id, folderId = folderId, now = now())
+    }
+
     override suspend fun delete(id: String) {
         dao.softDelete(id, now())
     }

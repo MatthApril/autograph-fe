@@ -109,6 +109,12 @@ interface NoteDao {
     @Query("UPDATE notes SET has_ink = :hasInk, updated_at = :now, pending_sync = 1 WHERE id = :id")
     suspend fun setHasInk(id: String, hasInk: Boolean, now: Long)
 
+    @Query("UPDATE notes SET folder_id = :folderId, updated_at = :now, pending_sync = 1 WHERE id = :id AND deleted_at IS NULL")
+    suspend fun setFolder(id: String, folderId: String?, now: Long)
+
+    @Query("UPDATE notes SET folder_id = NULL, updated_at = :now, pending_sync = 1 WHERE folder_id = :folderId AND deleted_at IS NULL")
+    suspend fun clearFolder(folderId: String, now: Long)
+
     /** Rows waiting to be sent to the server, deleted ones included. */
     @Query("SELECT * FROM notes WHERE pending_sync = 1")
     suspend fun getPending(): List<NoteEntity>
