@@ -16,6 +16,7 @@ class RoomFolderRepository(
     private val folderDao: FolderDao,
     private val noteDao: NoteDao,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onChanged: () -> Unit = {},
 ) : FolderRepository {
 
     override fun observeFolders(): Flow<List<Folder>> =
@@ -41,6 +42,7 @@ class RoomFolderRepository(
                 pendingSync = true,
             )
         )
+        onChanged()
         return id
     }
 
@@ -52,6 +54,7 @@ class RoomFolderRepository(
             icon = icon,
             now = now(),
         )
+        onChanged()
     }
 
     override suspend fun deleteFolder(id: String) {
@@ -60,5 +63,6 @@ class RoomFolderRepository(
             noteDao.clearFolder(id, time)
             folderDao.softDelete(id, time)
         }
+        onChanged()
     }
 }

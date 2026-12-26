@@ -82,7 +82,7 @@ interface NoteDao {
         """
         UPDATE notes
         SET title = :title, content_json = :contentJson, plain_text = :plainText,
-            has_image = :hasImage, updated_at = :now, pending_sync = 1
+            has_image = :hasImage, updated_at = MAX(:now, updated_at + 1), pending_sync = 1
         WHERE id = :id AND deleted_at IS NULL
         """
     )
@@ -95,24 +95,24 @@ interface NoteDao {
         now: Long,
     ): Int
 
-    @Query("UPDATE notes SET deleted_at = :now, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    @Query("UPDATE notes SET deleted_at = :now, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
 
     /** [pinnedAt] null = unpin. */
-    @Query("UPDATE notes SET pinned_at = :pinnedAt, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    @Query("UPDATE notes SET pinned_at = :pinnedAt, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id")
     suspend fun setPinned(id: String, pinnedAt: Long?, now: Long)
 
-    @Query("UPDATE notes SET is_favorite = :fav, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    @Query("UPDATE notes SET is_favorite = :fav, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id")
     suspend fun setFavorite(id: String, fav: Boolean, now: Long)
 
     /** The pen icon on Home cards and the "With drawings" filter read this. */
-    @Query("UPDATE notes SET has_ink = :hasInk, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    @Query("UPDATE notes SET has_ink = :hasInk, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id")
     suspend fun setHasInk(id: String, hasInk: Boolean, now: Long)
 
-    @Query("UPDATE notes SET folder_id = :folderId, updated_at = :now, pending_sync = 1 WHERE id = :id AND deleted_at IS NULL")
+    @Query("UPDATE notes SET folder_id = :folderId, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id AND deleted_at IS NULL")
     suspend fun setFolder(id: String, folderId: String?, now: Long)
 
-    @Query("UPDATE notes SET folder_id = NULL, updated_at = :now, pending_sync = 1 WHERE folder_id = :folderId AND deleted_at IS NULL")
+    @Query("UPDATE notes SET folder_id = NULL, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE folder_id = :folderId AND deleted_at IS NULL")
     suspend fun clearFolder(folderId: String, now: Long)
 
     /** Rows waiting to be sent to the server, deleted ones included. */
@@ -125,4 +125,10 @@ interface NoteDao {
      */
     @Query("UPDATE notes SET pending_sync = 0 WHERE id = :id AND updated_at = :updatedAt")
     suspend fun markSynced(id: String, updatedAt: Long): Int
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun getForSync(id: String): NoteEntity?
+
+    @Query("UPDATE notes SET folder_id = NULL WHERE folder_id = :folderId")
+    suspend fun detachDeletedFolder(folderId: String)
 }

@@ -109,7 +109,7 @@ fun AutographNavHost(
                 onContinue = {
                     val next = if (hasSeenOnboarding) Destination.Home else Destination.Onboarding
                     navController.navigate(next) {
-                        popUpTo(Destination.Verified) { inclusive = true }
+                        popUpTo<Destination.Verified> { inclusive = true }
                     }
                 },
             )

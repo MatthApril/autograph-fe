@@ -14,11 +14,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.example.autograph_fe.data.sync.SyncScheduler
 
 class AppViewModel(
     private val userPreferences: UserPreferences,
     private val tokenManager: TokenManager,
     private val database: AppDatabase,
+    private val app: AutographApp,
 ) : ViewModel() {
 
     val darkTheme: StateFlow<Boolean?> = userPreferences.darkTheme
@@ -37,9 +41,12 @@ class AppViewModel(
     /** Log out (Image 13 step 5): clear tokens -> clearAllTables() -> clear DataStore account data. */
     fun logOut(onLoggedOut: () -> Unit) {
         viewModelScope.launch {
-            tokenManager.clear()
-            withContext(Dispatchers.IO) { database.clearAllTables() }
-            userPreferences.clearAccountData()
+            SyncScheduler.cancel(app)
+            app.sessionMutex.withLock {
+                tokenManager.clear()
+                withContext(Dispatchers.IO) { database.clearAllTables() }
+                userPreferences.clearAccountData()
+            }
             onLoggedOut()
         }
     }
@@ -52,6 +59,7 @@ class AppViewModel(
                     userPreferences = app.userPreferences,
                     tokenManager = app.tokenManager,
                     database = app.database,
+                    app = app,
                 )
             }
         }

@@ -15,6 +15,7 @@ class RoomInkRepository(
     private val dao: InkStrokeDao,
     private val noteDao: NoteDao,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onChanged: () -> Unit = {},
 ) : InkRepository {
 
     override fun observeStrokes(noteId: String): Flow<List<InkStroke>> =
@@ -39,6 +40,7 @@ class RoomInkRepository(
             )
         )
         noteDao.setHasInk(noteId, hasInk = true, now = time)
+        onChanged()
         return id
     }
 
@@ -47,6 +49,7 @@ class RoomInkRepository(
         val time = now()
         dao.softDelete(ids, time)
         if (dao.countForNote(noteId) == 0) noteDao.setHasInk(noteId, hasInk = false, now = time)
+        onChanged()
     }
 
     override suspend fun restore(noteId: String, ids: List<String>) {
@@ -54,5 +57,6 @@ class RoomInkRepository(
         val time = now()
         dao.restore(ids, time)
         noteDao.setHasInk(noteId, hasInk = true, now = time)
+        onChanged()
     }
 }

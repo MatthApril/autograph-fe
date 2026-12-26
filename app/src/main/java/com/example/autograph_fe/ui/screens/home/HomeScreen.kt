@@ -127,6 +127,7 @@ fun HomeScreen(
                     darkThemeMode = darkThemeMode,
                     onSelectThemeMode = onSelectThemeMode,
                     onLogOut = onLogOut,
+                    onUpdateProfile = onUpdateProfile,
                 )
             }
         }

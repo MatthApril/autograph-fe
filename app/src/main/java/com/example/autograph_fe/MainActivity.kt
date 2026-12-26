@@ -8,6 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import com.example.autograph_fe.data.sync.SyncScheduler
+import kotlinx.coroutines.flow.first
 import com.example.autograph_fe.ui.theme.AutographTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.autograph_fe.ui.navigation.AutographNavHost
@@ -17,12 +20,23 @@ class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by viewModels { AppViewModel.Factory }
 
+    override fun onStart() {
+        super.onStart()
+        SyncScheduler.periodic(this)
+        SyncScheduler.request(this, 0)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
 
         setContent {
+            val app = application as AutographApp
+            val hasSession by produceState<Boolean?>(null) {
+                value = app.tokenManager.getRefreshToken() != null && app.userPreferences.profile.first() != null
+            }
+            if (hasSession == null) return@setContent
             val savedDarkTheme by appViewModel.darkTheme.collectAsStateWithLifecycle()
             val hasSeenOnboarding by appViewModel.hasSeenOnboarding.collectAsStateWithLifecycle()
             val isDark = savedDarkTheme ?: isSystemInDarkTheme()   // no choice saved yet: follow the phone
@@ -36,7 +50,7 @@ class MainActivity : ComponentActivity() {
                     onSelectThemeMode = { mode -> appViewModel.setDarkTheme(mode) },
                     onLogOut = { onDone -> appViewModel.logOut(onDone) },
                     startDestination = if (BuildConfig.DEBUG && BuildConfig.START_AT_EDITOR)
-                        Destination.Home else Destination.Welcome,
+                        Destination.Home else if (hasSession == true) Destination.Home else Destination.Welcome,
                 )
             }
         }
