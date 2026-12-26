@@ -56,4 +56,6 @@ class FakeAuthRepository : AuthRepository {
             )
         )
     }
+
+    override suspend fun restoreSession(): Result<Unit> = Result.failure(AuthError.InvalidCredentials)
 }

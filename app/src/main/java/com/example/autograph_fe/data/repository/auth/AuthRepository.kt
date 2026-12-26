@@ -10,6 +10,7 @@ interface AuthRepository {
     suspend fun resendCode(email: String): Result<OtpTiming>
 
     suspend fun signInWithGoogle(id_token: String): Result<GoogleSignInResult>
+    suspend fun restoreSession(): Result<Unit>
 }
 
 data class GoogleSignInResult(

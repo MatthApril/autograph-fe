@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autograph_fe.auth.TokenManager
 import com.example.autograph_fe.data.local.AppDatabase
 import com.example.autograph_fe.data.preferences.UserPreferences
+import com.example.autograph_fe.data.repository.auth.AuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,13 +20,30 @@ class AppViewModel(
     private val userPreferences: UserPreferences,
     private val tokenManager: TokenManager,
     private val database: AppDatabase,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
+
+    enum class SessionState { RESTORING, AUTHENTICATED, SIGNED_OUT }
+
+    private val _sessionState = kotlinx.coroutines.flow.MutableStateFlow(SessionState.RESTORING)
+    val sessionState: StateFlow<SessionState> = _sessionState
 
     val darkTheme: StateFlow<Boolean?> = userPreferences.darkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val hasSeenOnboarding: StateFlow<Boolean> = userPreferences.hasSeenOnboarding
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    init {
+        viewModelScope.launch {
+            authRepository.restoreSession()
+                .onSuccess { _sessionState.value = SessionState.AUTHENTICATED }
+                .onFailure {
+                    tokenManager.clear()
+                    _sessionState.value = SessionState.SIGNED_OUT
+                }
+        }
+    }
 
     fun setDarkTheme(isDark: Boolean?) {
         viewModelScope.launch {
@@ -40,6 +58,7 @@ class AppViewModel(
             tokenManager.clear()
             withContext(Dispatchers.IO) { database.clearAllTables() }
             userPreferences.clearAccountData()
+            _sessionState.value = SessionState.SIGNED_OUT
             onLoggedOut()
         }
     }
@@ -52,6 +71,7 @@ class AppViewModel(
                     userPreferences = app.userPreferences,
                     tokenManager = app.tokenManager,
                     database = app.database,
+                    authRepository = app.authRepository,
                 )
             }
         }

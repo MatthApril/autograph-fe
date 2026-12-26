@@ -8,6 +8,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import com.example.autograph_fe.ui.components.AutographLogo
+import androidx.compose.ui.Modifier
 import com.example.autograph_fe.ui.theme.AutographTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.autograph_fe.ui.navigation.AutographNavHost
@@ -25,19 +32,31 @@ class MainActivity : ComponentActivity() {
         setContent {
             val savedDarkTheme by appViewModel.darkTheme.collectAsStateWithLifecycle()
             val hasSeenOnboarding by appViewModel.hasSeenOnboarding.collectAsStateWithLifecycle()
+            val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()
             val isDark = savedDarkTheme ?: isSystemInDarkTheme()   // no choice saved yet: follow the phone
 
             AutographTheme(darkTheme = isDark) {
-                AutographNavHost(
-                    hasSeenOnboarding = hasSeenOnboarding,
-                    isDarkTheme = isDark,
-                    darkThemeMode = savedDarkTheme,
-                    onToggleTheme = { appViewModel.setDarkTheme(!isDark) },
-                    onSelectThemeMode = { mode -> appViewModel.setDarkTheme(mode) },
-                    onLogOut = { onDone -> appViewModel.logOut(onDone) },
-                    startDestination = if (BuildConfig.DEBUG && BuildConfig.START_AT_EDITOR)
-                        Destination.Home else Destination.Welcome,
-                )
+                if (sessionState == AppViewModel.SessionState.RESTORING) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AutographLogo()
+                    }
+                } else {
+                    AutographNavHost(
+                        hasSeenOnboarding = hasSeenOnboarding,
+                        isDarkTheme = isDark,
+                        darkThemeMode = savedDarkTheme,
+                        onToggleTheme = { appViewModel.setDarkTheme(!isDark) },
+                        onSelectThemeMode = { mode -> appViewModel.setDarkTheme(mode) },
+                        onLogOut = { onDone -> appViewModel.logOut(onDone) },
+                        startDestination = if (sessionState == AppViewModel.SessionState.AUTHENTICATED)
+                            Destination.Home else Destination.Welcome,
+                    )
+                }
             }
         }
     }
