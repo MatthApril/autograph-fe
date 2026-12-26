@@ -196,7 +196,7 @@ fun UserAvatar(
                 )
             } else {
                 Text(
-                    text = profile?.initials ?: "MC",
+                    text = profile?.initials ?: "G",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = (size.value * 0.31f).sp,

@@ -8,9 +8,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autograph_fe.AutographApp
-import com.example.autograph_fe.data.remote.ApiService
 import com.example.autograph_fe.data.repository.auth.AuthError
 import com.example.autograph_fe.data.repository.auth.AuthRepository
+import com.example.autograph_fe.data.repository.profile.ProfileRepository
 import com.example.autograph_fe.models.PendingVerification
 import com.example.autograph_fe.ui.auth.GoogleAuthManager
 import com.example.autograph_fe.ui.util.UiText
@@ -40,6 +40,7 @@ data class RegisterUiState(
 
 class RegisterViewModel(
     private val authRepository: AuthRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegisterUiState())
@@ -121,7 +122,7 @@ class RegisterViewModel(
     fun signInWithGoogle(
         googleAuthManager: GoogleAuthManager,
         webClientId: String,
-        onSuccess: () -> Unit
+        onSuccess: (isNewUser: Boolean) -> Unit,
     ) {
         if (_uiState.value.isLoading) return
 
@@ -138,18 +139,16 @@ class RegisterViewModel(
                     webClientId = webClientId
                 )
 
-                // TODO: POST /api/v1/auth/google
-                // authRepository.loginWithGoogle(idToken)
-                Log.d("GoogleAuth", "Google ID Token: $idToken")
-                Log.d("GoogleAuth", "Google Sign-In successful")
-
-                _uiState.update {
-                    it.copy(isLoading = false)
-                }
-
-                ApiService.auth.signInWithGoogleService(idToken)
-                // Panggil setelah autentikasi backend berhasil.
-                // onSuccess()
+                authRepository.signInWithGoogle(idToken)
+                    .onSuccess { result ->
+                        profileRepository.saveLoggedInUser(result.user)
+                        _uiState.update { it.copy(isLoading = false) }
+                        onSuccess(result.isNewUser)
+                    }
+                    .onFailure { error ->
+                        _uiState.update { it.copy(isLoading = false) }
+                        _uiState.update { it.copy(errorMessage = error.toUiText()) }
+                    }
 
             } catch (e: Exception) {
                 Log.e("GoogleAuth", "Google Sign-In failed", e)
@@ -170,7 +169,7 @@ class RegisterViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as AutographApp
-                RegisterViewModel(app.authRepository)
+                RegisterViewModel(app.authRepository, app.profileRepository)
             }
         }
     }

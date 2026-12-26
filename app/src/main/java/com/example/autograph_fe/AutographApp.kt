@@ -34,7 +34,6 @@ class AutographApp : Application() {
 
     /** Work that outlives any screen. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     val userPreferences by lazy { UserPreferences(this) }
     val secureTokenStorage by lazy { SecureTokenStorage(this) }
     val tokenManager by lazy { TokenManager(secureTokenStorage) }

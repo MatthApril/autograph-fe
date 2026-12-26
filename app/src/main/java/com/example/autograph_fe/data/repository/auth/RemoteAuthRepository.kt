@@ -5,6 +5,7 @@ import com.example.autograph_fe.auth.TokenManager
 import com.example.autograph_fe.data.remote.ApiErrorParser
 import com.example.autograph_fe.data.remote.dto.ApiResponse
 import com.example.autograph_fe.data.remote.dto.EmailRequest
+import com.example.autograph_fe.data.remote.dto.GoogleSignInRequest
 import com.example.autograph_fe.data.remote.dto.LoginRequest
 import com.example.autograph_fe.data.remote.dto.OtpTimingDto
 import com.example.autograph_fe.data.remote.dto.RegisterRequest
@@ -43,6 +44,15 @@ class RemoteAuthRepository(
 
     override suspend fun resendCode(email: String): Result<OtpTiming> = safeCall {
         service.resendOtp(EmailRequest(email)).requireData().toOtpTiming()
+    }
+
+    override suspend fun signInWithGoogle(id_token: String): Result<GoogleSignInResult> = safeCall {
+        val session = service.signInWithGoogleService(GoogleSignInRequest(id_token)).requireData()
+        tokenManager.saveTokens(accessToken = session.accessToken, refreshToken = session.refreshToken)
+        GoogleSignInResult(
+            user = session.user.toUser(),
+            isNewUser = session.user.isNewUser,
+        )
     }
 
     /** Runs a request and turns any failure into Result.failure(AuthError). */

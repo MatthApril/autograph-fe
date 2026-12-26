@@ -52,6 +52,13 @@ fun AutographNavHost(
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 onLoggedIn = enterApp,
+                onGoogleSignInSuccess = { isNewUser ->
+                    navController.navigate(
+                        if (isNewUser) Destination.Onboarding else Destination.Home
+                    ) {
+                        popUpTo(Destination.Welcome) { inclusive = true }
+                    }
+                },
                 onBack = { navController.popBackStack() },
                 onCreateAccount = {
                     navController.navigate(Destination.Register) {
@@ -82,6 +89,13 @@ fun AutographNavHost(
                         popUpTo(Destination.Register) { inclusive = true }
                     }
                 },
+                onGoogleSignInSuccess = { isNewUser ->
+                    navController.navigate(
+                        if (isNewUser) Destination.Onboarding else Destination.Home
+                    ) {
+                        popUpTo(Destination.Welcome) { inclusive = true }
+                    }
+                },
             )
         }
 
@@ -89,9 +103,11 @@ fun AutographNavHost(
             VerifyEmailRoute(
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
-                onVerified = { user ->
-                    navController.navigate(Destination.Verified(name = user.name)) {
-                        // Signed up and logged in: Welcome, Register and Verify are finished
+                onVerified = { _ ->
+                    // Email registration is a new account: continue directly to onboarding.
+                    // The profile and tokens have already been saved by VerifyEmailViewModel.
+                    navController.navigate(Destination.Onboarding) {
+                        // Signed up and logged in: remove Welcome, Register and Verify.
                         popUpTo(Destination.Welcome) { inclusive = true }
                     }
                 },

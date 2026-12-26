@@ -12,6 +12,7 @@ data class RegisterRequest(
 data class VerifyEmailRequest(val email: String, val otp: String)
 data class EmailRequest(val email: String)
 data class LoginRequest(val email: String, val password: String)
+data class GoogleSignInRequest(@Json(name = "id_token") val idToken: String)
 
 // Responses
 data class OtpTimingDto(
@@ -25,6 +26,7 @@ data class UserDto(
     val name: String?,
     val email: String,
     val picture: String?,
+    val isNewUser: Boolean = false,
 )
 
 data class SessionDto(

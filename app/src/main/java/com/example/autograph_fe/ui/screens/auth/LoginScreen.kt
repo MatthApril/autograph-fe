@@ -44,6 +44,7 @@ fun LoginRoute(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onLoggedIn: () -> Unit,
+    onGoogleSignInSuccess: (isNewUser: Boolean) -> Unit,
     onBack: () -> Unit,
     onCreateAccount: () -> Unit,
     viewModel: LoginViewModel = viewModel(
@@ -72,7 +73,7 @@ fun LoginRoute(
             viewModel.signInWithGoogle(
                 googleAuthManager = googleAuthManager,
                 webClientId = webClientId,
-                onSuccess = onLoggedIn
+                onSuccess = onGoogleSignInSuccess
             )
         },
         onBack = onBack,

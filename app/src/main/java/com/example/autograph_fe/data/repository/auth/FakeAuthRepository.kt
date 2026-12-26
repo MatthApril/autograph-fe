@@ -46,4 +46,14 @@ class FakeAuthRepository : AuthRepository {
         delay(800)
         return Result.success(OtpTiming(email, expiresInSeconds = 60, resendInSeconds = 60))
     }
+
+    override suspend fun signInWithGoogle(id_token: String): Result<GoogleSignInResult> {
+        delay(1_000)
+        return Result.success(
+            GoogleSignInResult(
+                user = User(id = 1, name = "Maya", email = "maya@gmail.com", pictureUrl = null),
+                isNewUser = false,
+            )
+        )
+    }
 }

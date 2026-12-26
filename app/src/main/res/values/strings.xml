@@ -183,8 +183,6 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_system">System</string>
     <string name="edit">Edit</string>
-    <string name="guest_name">Maya Chen</string>
-    <string name="guest_email">maya@example.com</string>
     <string name="log_out">Log out</string>
     <string name="ok">OK</string>
 
