@@ -93,8 +93,8 @@ fun SettingsContent(
             dismissButton = { TextButton(onClick = { showEditProfile = false }) { Text("Cancel") } })
     }
 
-    val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.guest_name)
-    val displayEmail = profile?.email?.takeIf { it.isNotBlank() } ?: stringResource(R.string.guest_email)
+    val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: "Guest"
+    val displayEmail = profile?.email?.takeIf { it.isNotBlank() } ?: ""
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),

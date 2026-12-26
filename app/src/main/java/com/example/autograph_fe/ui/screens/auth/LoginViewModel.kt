@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autograph_fe.AutographApp
-import com.example.autograph_fe.data.remote.ApiService
 import com.example.autograph_fe.data.repository.auth.AuthRepository
 import com.example.autograph_fe.data.repository.profile.ProfileRepository
 import com.example.autograph_fe.ui.auth.GoogleAuthManager
@@ -101,7 +100,7 @@ class LoginViewModel(
     fun signInWithGoogle(
         googleAuthManager: GoogleAuthManager,
         webClientId: String,
-        onSuccess: () -> Unit
+        onSuccess: (isNewUser: Boolean) -> Unit,
     ) {
         if (_uiState.value.isLoading) return
 
@@ -119,17 +118,28 @@ class LoginViewModel(
                 )
 
                 // TODO: POST /api/v1/auth/google
-                // authRepository.loginWithGoogle(idToken)
-
                 Log.d("GoogleAuth", "Google Sign-In successful")
 
                 _uiState.update {
                     it.copy(isLoading = false)
                 }
 
-                ApiService.auth.signInWithGoogleService(idToken)
-                // Panggil setelah autentikasi backend berhasil.
-                // onSuccess()
+                authRepository.signInWithGoogle(idToken)
+                    .onSuccess { result ->
+                        profileRepository.saveLoggedInUser(result.user)
+                        _uiState.update {
+                            it.copy(isLoading = false)
+                        }
+                        onSuccess(result.isNewUser)
+                    }
+                    .onFailure { error ->
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = error.toUiText()
+                            )
+                        }
+                    }
 
             } catch (e: Exception) {
                 Log.e("GoogleAuth", "Google Sign-In failed", e)

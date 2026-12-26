@@ -46,6 +46,7 @@ fun RegisterRoute(
     onVerificationNeeded: (PendingVerification) -> Unit,
     onBack: () -> Unit,
     onLogIn: () -> Unit,
+    onGoogleSignInSuccess: (isNewUser: Boolean) -> Unit,
     viewModel: RegisterViewModel = viewModel(factory = RegisterViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,8 +71,7 @@ fun RegisterRoute(
             viewModel.signInWithGoogle(
                 googleAuthManager = googleAuthManager,
                 webClientId = webClientId,
-                // Not called yet: Google sign-in still has no session from the server (PDF G.4)
-                onSuccess = {}
+                onSuccess = onGoogleSignInSuccess
             )
         },
         onBack = onBack,
