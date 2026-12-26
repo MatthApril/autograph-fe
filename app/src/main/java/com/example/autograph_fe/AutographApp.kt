@@ -29,11 +29,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import com.example.autograph_fe.data.remote.services.ProfileService
+import com.example.autograph_fe.data.remote.services.SyncService
+import com.example.autograph_fe.data.repository.profile.RemoteProfileRepository
+import com.example.autograph_fe.data.sync.SyncRepository
+import com.example.autograph_fe.data.sync.SyncScheduler
 
 class AutographApp : Application() {
 
     /** Work that outlives any screen. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val sessionMutex = Mutex()
     val userPreferences by lazy { UserPreferences(this) }
     val secureTokenStorage by lazy { SecureTokenStorage(this) }
     val tokenManager by lazy { TokenManager(secureTokenStorage) }
@@ -58,24 +66,28 @@ class AutographApp : Application() {
         if (USE_FAKE_NOTES) {
             FakeNoteRepository(SampleNotes.all)
         } else {
-            RoomNoteRepository(database.noteDao())
+            RoomNoteRepository(database.noteDao(), onChanged = { SyncScheduler.request(this) })
         }
     }
 
     val inkRepository: InkRepository by lazy {
-        RoomInkRepository(database.inkStrokeDao(), database.noteDao())
+        RoomInkRepository(database.inkStrokeDao(), database.noteDao(), onChanged = { SyncScheduler.request(this) })
     }
 
     val folderRepository: FolderRepository by lazy {
         if (USE_FAKE_NOTES) {
             FakeFolderRepository(SampleFolders.all)
         } else {
-            RoomFolderRepository(database, database.folderDao(), database.noteDao())
+            RoomFolderRepository(database, database.folderDao(), database.noteDao(), onChanged = { SyncScheduler.request(this) })
         }
     }
 
+    val profileApi by lazy { RetrofitClient.authenticated.create(ProfileService::class.java) }
+    val syncRepository by lazy { SyncRepository(database, userPreferences,
+        RetrofitClient.authenticated.create(SyncService::class.java)) }
     val profileRepository: ProfileRepository by lazy {
-        FakeProfileRepository(userPreferences)
+        if (USE_FAKE_BACKEND) FakeProfileRepository(userPreferences)
+        else RemoteProfileRepository(this, userPreferences, database, profileApi, sessionMutex)
     }
 
     override fun onCreate() {
