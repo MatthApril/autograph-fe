@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.autograph_fe.data.model.UserProfile
@@ -37,6 +38,8 @@ class UserPreferences(private val context: Context) : RecentSearch {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val RECENT_SEARCHES_MAX = intPreferencesKey("recent_searches_max")
+        val SYNC_CURSOR = stringPreferencesKey("sync_cursor")
+        val LAST_SYNC = longPreferencesKey("last_sync")
         val PROFILE_NAME = stringPreferencesKey("profile_name")
         val PROFILE_EMAIL = stringPreferencesKey("profile_email")
         val PROFILE_PHOTO_URI = stringPreferencesKey("profile_photo_uri")
@@ -92,8 +95,19 @@ class UserPreferences(private val context: Context) : RecentSearch {
         }
     }
 
+    val syncCursor: Flow<String?> = context.dataStore.data.map { it[Keys.SYNC_CURSOR] }
+    val lastSync: Flow<Long?> = context.dataStore.data.map { it[Keys.LAST_SYNC] }
+    suspend fun saveSync(cursor: String) {
+        context.dataStore.edit {
+            it[Keys.SYNC_CURSOR] = cursor
+            it[Keys.LAST_SYNC] = System.currentTimeMillis()
+        }
+    }
+
     suspend fun clearAccountData() {
         context.dataStore.edit { prefs ->
+            prefs.remove(Keys.SYNC_CURSOR)
+            prefs.remove(Keys.LAST_SYNC)
             prefs.remove(Keys.PROFILE_NAME)
             prefs.remove(Keys.PROFILE_EMAIL)
             prefs.remove(Keys.PROFILE_PHOTO_URI)

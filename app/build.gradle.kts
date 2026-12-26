@@ -85,6 +85,7 @@ dependencies {
 
     // room (local database)
     implementation(libs.androidx.room.runtime)
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.androidx.room.testing)

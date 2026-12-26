@@ -1,6 +1,16 @@
 package com.example.autograph_fe.ui.screens.settings
 
 import androidx.annotation.DrawableRes
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.autograph_fe.AutographApp
+import com.example.autograph_fe.data.sync.SyncScheduler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,10 +64,34 @@ fun SettingsContent(
     onSelectThemeMode: (Boolean?) -> Unit,
     onLogOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onUpdateProfile: (String, String?) -> Unit = { _, _ -> },
 ) {
     val colors = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(18.dp)
     var showEditProfile by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val app = context.applicationContext as? AutographApp
+    val lastSync = app?.userPreferences?.lastSync?.collectAsStateWithLifecycle(initialValue = null)?.value
+    var name by remember(profile?.name) { mutableStateOf(profile?.name.orEmpty()) }
+    var photo by remember(profile?.photoUri) { mutableStateOf(profile?.photoUri) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it != null) photo = it.toString()
+    }
+    if (showEditProfile) {
+        AlertDialog(onDismissRequest = { showEditProfile = false }, title = { Text("Edit profile") },
+            text = {
+                Column {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") })
+                    TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Choose photo") }
+                    TextButton(onClick = { photo = null }) { Text("Remove photo") }
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                onUpdateProfile(name, photo)
+                showEditProfile = false
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { showEditProfile = false }) { Text("Cancel") } })
+    }
 
     val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: "Guest"
     val displayEmail = profile?.email?.takeIf { it.isNotBlank() } ?: ""
@@ -195,6 +229,14 @@ fun SettingsContent(
             }
         }
 
+        item(key = "sync") {
+            Column {
+                Text("Storage & sync", style = MaterialTheme.typography.titleMedium)
+                Text(if (lastSync == null) "Not synced yet" else if (System.currentTimeMillis() - lastSync < 60_000L)
+                    "Synced just now" else "Last synced: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync)))
+                TextButton(onClick = { SyncScheduler.request(context, 0) }) { Text("Sync now") }
+            }
+        }
         item(key = "logout_button") {
             OutlinedButton(
                 onClick = onLogOut,

@@ -159,7 +159,13 @@ fun UserAvatar(
         value = if (raw.isNullOrBlank()) null else withContext(Dispatchers.IO) {
             runCatching {
                 val uri = Uri.parse(raw)
-                val bmp: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val bmp: Bitmap = if (uri.scheme == "https") {
+                    val connection = java.net.URL(raw).openConnection().apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                    }
+                    requireNotNull(connection.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) })
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
                 } else {
                     @Suppress("DEPRECATION")

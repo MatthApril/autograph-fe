@@ -32,6 +32,7 @@ class HomeViewModel(
     private val folders: FolderRepository,
     private val profileRepo: ProfileRepository,
     private val recentSearch: RecentSearch,
+    private val onProfileError: (String) -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -232,7 +233,11 @@ class HomeViewModel(
     }
 
     fun updateProfile(name: String, photoUri: String?) {
-        viewModelScope.launch { profileRepo.updateProfile(name, photoUri) }
+        viewModelScope.launch {
+            try { profileRepo.updateProfile(name, photoUri) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { onProfileError(e.message ?: "Could not update profile") }
+        }
     }
 
     private fun Note.matches(filter: SearchFilter): Boolean = when (filter) {
@@ -255,6 +260,7 @@ class HomeViewModel(
                     notes = app.noteRepository,
                     folders = app.folderRepository,
                     profileRepo = app.profileRepository,
+                    onProfileError = { android.widget.Toast.makeText(app, it, android.widget.Toast.LENGTH_LONG).show() },
                     recentSearch = app.userPreferences,
                 )
             }

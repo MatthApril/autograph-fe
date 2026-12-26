@@ -45,15 +45,24 @@ interface FolderDao {
     @Query(
         """
         UPDATE folders
-        SET name = :name, color = :color, icon = :icon, updated_at = :now, pending_sync = 1
+        SET name = :name, color = :color, icon = :icon, updated_at = MAX(:now, updated_at + 1), pending_sync = 1
         WHERE id = :id AND deleted_at IS NULL
         """
     )
     suspend fun updateFolder(id: String, name: String, color: String, icon: String, now: Long)
 
-    @Query("UPDATE folders SET deleted_at = :now, updated_at = :now, pending_sync = 1 WHERE id = :id")
+    @Query("UPDATE folders SET deleted_at = :now, updated_at = MAX(:now, updated_at + 1), pending_sync = 1 WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
 
     @Query("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM folders WHERE deleted_at IS NULL")
     suspend fun nextSortOrder(): Int
+
+    @Query("SELECT * FROM folders WHERE id = :id")
+    suspend fun getForSync(id: String): FolderEntity?
+
+    @Query("SELECT * FROM folders WHERE pending_sync = 1")
+    suspend fun getPending(): List<FolderEntity>
+
+    @Query("UPDATE folders SET pending_sync = 0 WHERE id = :id AND updated_at = :updatedAt")
+    suspend fun markSynced(id: String, updatedAt: Long): Int
 }

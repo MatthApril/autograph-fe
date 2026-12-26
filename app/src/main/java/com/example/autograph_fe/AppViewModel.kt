@@ -15,12 +15,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.example.autograph_fe.data.sync.SyncScheduler
 
 class AppViewModel(
     private val userPreferences: UserPreferences,
     private val tokenManager: TokenManager,
     private val database: AppDatabase,
     private val authRepository: AuthRepository,
+    private val app: AutographApp,
 ) : ViewModel() {
 
     enum class SessionState { RESTORING, AUTHENTICATED, SIGNED_OUT }
@@ -55,10 +59,13 @@ class AppViewModel(
     /** Log out (Image 13 step 5): clear tokens -> clearAllTables() -> clear DataStore account data. */
     fun logOut(onLoggedOut: () -> Unit) {
         viewModelScope.launch {
-            tokenManager.clear()
-            withContext(Dispatchers.IO) { database.clearAllTables() }
-            userPreferences.clearAccountData()
-            _sessionState.value = SessionState.SIGNED_OUT
+            SyncScheduler.cancel(app)
+            app.sessionMutex.withLock {
+                tokenManager.clear()
+                withContext(Dispatchers.IO) { database.clearAllTables() }
+                userPreferences.clearAccountData()
+                _sessionState.value = SessionState.SIGNED_OUT
+            }
             onLoggedOut()
         }
     }
@@ -72,6 +79,7 @@ class AppViewModel(
                     tokenManager = app.tokenManager,
                     database = app.database,
                     authRepository = app.authRepository,
+                    app = app,
                 )
             }
         }

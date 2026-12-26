@@ -15,6 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import com.example.autograph_fe.ui.components.AutographLogo
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.produceState
+import com.example.autograph_fe.data.sync.SyncScheduler
+import kotlinx.coroutines.flow.first
 import com.example.autograph_fe.ui.theme.AutographTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.autograph_fe.ui.navigation.AutographNavHost
@@ -24,12 +27,23 @@ class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by viewModels { AppViewModel.Factory }
 
+    override fun onStart() {
+        super.onStart()
+        SyncScheduler.periodic(this)
+        SyncScheduler.request(this, 0)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
 
         setContent {
+            val app = application as AutographApp
+            val hasSession by produceState<Boolean?>(null) {
+                value = app.tokenManager.getRefreshToken() != null && app.userPreferences.profile.first() != null
+            }
+            if (hasSession == null) return@setContent
             val savedDarkTheme by appViewModel.darkTheme.collectAsStateWithLifecycle()
             val hasSeenOnboarding by appViewModel.hasSeenOnboarding.collectAsStateWithLifecycle()
             val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()

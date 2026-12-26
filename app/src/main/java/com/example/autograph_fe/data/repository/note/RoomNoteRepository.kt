@@ -14,6 +14,7 @@ import java.util.UUID
 class RoomNoteRepository(
     private val dao: NoteDao,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onChanged: () -> Unit = {},
 ) : NoteRepository {
 
     override fun observeNote(id: String): Flow<Note?> =
@@ -61,6 +62,7 @@ class RoomNoteRepository(
                 pendingSync = true,
             )
         )
+        onChanged()
         return id
     }
 
@@ -74,23 +76,28 @@ class RoomNoteRepository(
             hasImage = NoteContentCodec.hasImage(content),
             now = now(),
         )
+        onChanged()
     }
 
     override suspend fun setPinned(id: String, pinned: Boolean) {
         val time = now()
         dao.setPinned(id, pinnedAt = if (pinned) time else null, now = time)
+        onChanged()
     }
 
     override suspend fun setFavorite(id: String, favorite: Boolean) {
         dao.setFavorite(id, fav = favorite, now = now())
+        onChanged()
     }
 
     override suspend fun moveToFolder(id: String, folderId: String?) {
         dao.setFolder(id, folderId = folderId, now = now())
+        onChanged()
     }
 
     override suspend fun delete(id: String) {
         dao.softDelete(id, now())
+        onChanged()
     }
 
     private fun Flow<List<NoteEntity>>.mapNotes(): Flow<List<Note>> =
