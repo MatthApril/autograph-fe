@@ -117,6 +117,10 @@
     <string name="filter_with_images">With images</string>
     <string name="section_pinned">Pinned</string>
     <string name="section_recent">Recent</string>
+    <string name="notes_empty_title">No notes yet</string>
+    <string name="notes_empty_body">Start a new note and it will appear here.</string>
+    <string name="notes_filter_empty_title">No matching notes</string>
+    <string name="notes_filter_empty_body">Try another filter to see your notes.</string>
     <string name="notes_count_single">1 note</string>
     <string name="notes_count_plural">%1$d notes</string>
     <string name="see_all">See all</string>
