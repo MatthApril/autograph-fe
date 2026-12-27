@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.autograph_fe.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -97,6 +99,16 @@ class UserPreferences(private val context: Context) : RecentSearch {
 
     val syncCursor: Flow<String?> = context.dataStore.data.map { it[Keys.SYNC_CURSOR] }
     val lastSync: Flow<Long?> = context.dataStore.data.map { it[Keys.LAST_SYNC] }
+    private val _syncInProgress = MutableStateFlow(false)
+    val syncInProgress: Flow<Boolean> = _syncInProgress.asStateFlow()
+    private val _initialDataLoaded = MutableStateFlow(false)
+    val initialDataLoaded: Flow<Boolean> = _initialDataLoaded.asStateFlow()
+    suspend fun setSyncInProgress(value: Boolean) {
+        _syncInProgress.value = value
+    }
+    suspend fun setInitialDataLoaded(value: Boolean) {
+        _initialDataLoaded.value = value
+    }
     suspend fun saveSync(cursor: String) {
         context.dataStore.edit {
             it[Keys.SYNC_CURSOR] = cursor
@@ -105,6 +117,7 @@ class UserPreferences(private val context: Context) : RecentSearch {
     }
 
     suspend fun clearAccountData() {
+        _initialDataLoaded.value = false
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.SYNC_CURSOR)
             prefs.remove(Keys.LAST_SYNC)

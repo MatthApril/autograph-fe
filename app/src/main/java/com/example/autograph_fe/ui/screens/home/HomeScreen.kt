@@ -140,7 +140,10 @@ fun HomeScreen(
                     onUpdateProfile = onUpdateProfile,
                     onLogin = onLogin,
                     onRegister = onRegister,
-                    onGoogleSignIn = onGoogleSignIn,
+                    onGoogleSignIn = { isNewUser ->
+                        if (isNewUser) onGoogleSignIn(true)
+                        else onSelectNavigation(HomeNavigation.Notes)
+                    },
                 )
             }
         }

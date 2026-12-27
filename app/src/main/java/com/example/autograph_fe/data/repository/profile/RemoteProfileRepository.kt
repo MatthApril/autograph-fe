@@ -22,7 +22,6 @@ class RemoteProfileRepository(private val context: Context, private val prefs: U
     private val syncRepository: SyncRepository) : ProfileRepository {
     override val profile = prefs.profile
     override suspend fun saveLoggedInUser(user: User) {
-        var mergeGuestData = false
         mutex.withLock {
             val previous = prefs.profile.first()
             if (previous?.email?.equals(user.email, true) != true) {
@@ -30,15 +29,13 @@ class RemoteProfileRepository(private val context: Context, private val prefs: U
                 if (!wasGuest) {
                     // Do not mix cached rows from a different authenticated account.
                     withContext(Dispatchers.IO) { db.clearAllTables() }
-                } else {
-                    mergeGuestData = true
                 }
                 prefs.clearAccountData()
             }
             prefs.saveProfile(user.name, user.email, user.pictureUrl)
-            if (mergeGuestData) {
-                check(syncRepository.syncAccountSwitch()) { "Could not sync guest notes to the new account." }
-            }
+            // Initial endpoints must finish before Home is allowed to render.
+            // Pending Guest rows are preserved and will be pushed by background sync.
+            syncRepository.loadInitialData()
         }
         SyncScheduler.periodic(context)
         SyncScheduler.request(context, 0)

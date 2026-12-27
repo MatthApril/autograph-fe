@@ -7,25 +7,51 @@ import com.example.autograph_fe.data.remote.services.*
 import kotlinx.coroutines.flow.first
 
 class SyncRepository(private val db: AppDatabase, private val prefs: UserPreferences,
-                     private val api: SyncService) {
+                     private val api: SyncService,
+                     private val initialApi: InitialDataService) {
     suspend fun hasPendingChanges(): Boolean = db.withTransaction {
         db.folderDao().getPending().isNotEmpty() ||
             db.noteDao().getPending().isNotEmpty() ||
             db.inkStrokeDao().getPending().isNotEmpty()
     }
 
-    /**
-     * Used when a guest becomes an authenticated user. Pull the account first,
-     * keep local pending rows, then push those rows into the new account.
-     */
-    suspend fun syncAccountSwitch(): Boolean {
-        val pull = requireNotNull(api.pull(null).data)
-        db.withTransaction { applyPull(pull, preservePending = true) }
-        prefs.saveSync(pull.cursor)
-        return sync()
+    /** Fetch the server snapshot used to render Home. Pending local edits win. */
+    suspend fun loadInitialData() {
+        prefs.setInitialDataLoaded(false)
+        prefs.setSyncInProgress(true)
+        try {
+            val remoteFolders = requireNotNull(initialApi.getFolders().data)
+            val remoteNotes = requireNotNull(initialApi.getNotes().data)
+            db.withTransaction {
+                val folders = db.folderDao()
+                val notes = db.noteDao()
+                for (row in remoteFolders) {
+                    val remote = row.toSyncRow().toFolder()
+                    val local = folders.getForSync(remote.id)
+                    if (local == null || !local.pendingSync) folders.upsert(remote)
+                }
+                for (row in remoteNotes) {
+                    val remote = row.toSyncRow().toNote()
+                    val local = notes.getForSync(remote.id)
+                    if (local == null || !local.pendingSync) notes.upsert(remote)
+                }
+            }
+            prefs.setInitialDataLoaded(true)
+        } finally {
+            prefs.setSyncInProgress(false)
+        }
     }
 
     suspend fun sync(): Boolean {
+        prefs.setSyncInProgress(true)
+        return try {
+            syncInternal()
+        } finally {
+            prefs.setSyncInProgress(false)
+        }
+    }
+
+    private suspend fun syncInternal(): Boolean {
         val folders = db.folderDao()
         val notes = db.noteDao()
         val ink = db.inkStrokeDao()

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autograph_fe.AutographApp
 import com.example.autograph_fe.data.model.Note
+import com.example.autograph_fe.data.model.UserProfile
 import com.example.autograph_fe.data.preferences.RecentSearch
 import com.example.autograph_fe.data.repository.folder.FolderRepository
 import com.example.autograph_fe.data.repository.note.NoteRepository
@@ -34,9 +35,19 @@ class HomeViewModel(
     private val profileRepo: ProfileRepository,
     private val recentSearch: RecentSearch,
     private val lastSync: Flow<Long?>,
+    private val syncInProgress: Flow<Boolean>,
+    private val initialDataLoaded: Flow<Boolean>,
     private val onProfileError: (String) -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+
+    private data class HomeRenderState(
+        val pinned: List<Note>,
+        val recent: List<Note>,
+        val profile: UserProfile?,
+        val syncedAt: Long?,
+        val initialLoaded: Boolean,
+    )
 
     private val _state = MutableStateFlow(
         HomeUiState(headerDate = formatHeaderDate(now()))
@@ -52,26 +63,33 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            combine(
-                combine(
-                    notes.observePinned(),
-                    showAllRecent.flatMapLatest { showAll ->
-                        notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
-                    },
-                ) { pinned, recent -> pinned to recent },
+            val noteLists = combine(
+                notes.observePinned(),
+                showAllRecent.flatMapLatest { showAll ->
+                    notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
+                },
+            ) { pinned: List<Note>, recent: List<Note> -> pinned to recent }
+            val accountState = combine(
                 profileRepo.profile,
                 lastSync,
-            ) { (pinned, recent), profile, syncedAt ->
-                Triple(pinned, recent, profile to syncedAt)
-            }.collect { (pinned, recent, syncState) ->
-                    val (profile, syncedAt) = syncState
-                    val isGuest = profile?.name.equals("Guest", ignoreCase = true) && profile?.email.isNullOrBlank()
-                    val waitingForInitialSync = profile == null || (!isGuest && syncedAt == null)
+            ) { profile: UserProfile?, syncedAt: Long? -> profile to syncedAt }
+            combine(noteLists, accountState, initialDataLoaded) { notesState, account, initialLoaded ->
+                HomeRenderState(
+                    pinned = notesState.first,
+                    recent = notesState.second,
+                    profile = account.first,
+                    syncedAt = account.second,
+                    initialLoaded = initialLoaded,
+                )
+            }.collect { render ->
+                    val isGuest = render.profile?.name.equals("Guest", ignoreCase = true) && render.profile?.email.isNullOrBlank()
+                    val waitingForInitialSync = render.profile == null ||
+                        (!isGuest && !render.initialLoaded && render.syncedAt == null)
                     _state.update {
                         it.copy(
-                            pinnedNotes = pinned,
-                            recentNotes = recent,
-                            profile = profile,
+                            pinnedNotes = render.pinned,
+                            recentNotes = render.recent,
+                            profile = render.profile,
                             isLoading = waitingForInitialSync,
                         )
                     }
@@ -276,6 +294,8 @@ class HomeViewModel(
                     onProfileError = { android.widget.Toast.makeText(app, it, android.widget.Toast.LENGTH_LONG).show() },
                     recentSearch = app.userPreferences,
                     lastSync = app.userPreferences.lastSync,
+                    syncInProgress = app.userPreferences.syncInProgress,
+                    initialDataLoaded = app.userPreferences.initialDataLoaded,
                 )
             }
         }

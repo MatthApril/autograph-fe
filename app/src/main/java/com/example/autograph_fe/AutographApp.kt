@@ -8,7 +8,6 @@ import com.example.autograph_fe.data.local.AppDatabase
 import com.example.autograph_fe.data.local.mapper.toEntity
 import com.example.autograph_fe.data.preferences.UserPreferences
 import com.example.autograph_fe.data.remote.ApiErrorParser
-import com.example.autograph_fe.data.remote.ApiService
 import com.example.autograph_fe.data.remote.RetrofitClient
 import com.example.autograph_fe.data.repository.auth.AuthRepository
 import com.example.autograph_fe.data.repository.auth.FakeAuthRepository
@@ -31,6 +30,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import com.example.autograph_fe.data.remote.services.ProfileService
+import com.example.autograph_fe.data.remote.services.AuthService
+import com.example.autograph_fe.data.remote.services.InitialDataService
 import com.example.autograph_fe.data.remote.services.SyncService
 import com.example.autograph_fe.data.repository.profile.RemoteProfileRepository
 import com.example.autograph_fe.data.sync.SyncRepository
@@ -45,13 +46,14 @@ class AutographApp : Application() {
     val userPreferences by lazy { UserPreferences(this) }
     val secureTokenStorage by lazy { SecureTokenStorage(this) }
     val tokenManager by lazy { TokenManager(secureTokenStorage) }
+    val authApi by lazy { RetrofitClient.retrofit.create(AuthService::class.java) }
 
     val authRepository: AuthRepository by lazy {
         if (USE_FAKE_BACKEND) {
             FakeAuthRepository()
         } else {
             RemoteAuthRepository(
-                service = ApiService.auth,
+                service = authApi,
                 tokenManager = tokenManager,
                 errorParser = ApiErrorParser(RetrofitClient.moshi),
             )
@@ -84,7 +86,8 @@ class AutographApp : Application() {
 
     val profileApi by lazy { RetrofitClient.authenticated.create(ProfileService::class.java) }
     val syncRepository by lazy { SyncRepository(database, userPreferences,
-        RetrofitClient.authenticated.create(SyncService::class.java)) }
+        RetrofitClient.authenticated.create(SyncService::class.java),
+        RetrofitClient.authenticated.create(InitialDataService::class.java)) }
     val profileRepository: ProfileRepository by lazy {
         if (USE_FAKE_BACKEND) FakeProfileRepository(userPreferences)
         else RemoteProfileRepository(this, userPreferences, database, profileApi, sessionMutex, syncRepository)
