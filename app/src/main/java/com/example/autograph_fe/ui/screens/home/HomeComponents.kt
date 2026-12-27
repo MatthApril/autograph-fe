@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1088,6 +1090,89 @@ fun RecentSearchesSection(
                     )
                 }
                 HorizontalDivider(color = colors.outline.copy(alpha = 0.65f))
+            }
+        }
+    }
+}
+
+@Composable
+fun NotesEmptyState(
+    onNewNote: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val hasNoNotes = onNewNote != null
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 56.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(AutographTheme.extraColors.halo),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_description),
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-2).dp, y = 2.dp)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(AutographTheme.extraColors.accent),
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = stringResource(
+                    if (hasNoNotes) R.string.notes_empty_title else R.string.notes_filter_empty_title
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onBackground,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    if (hasNoNotes) R.string.notes_empty_body else R.string.notes_filter_empty_body
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (onNewNote != null) {
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onNewNote,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.new_note),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
     }

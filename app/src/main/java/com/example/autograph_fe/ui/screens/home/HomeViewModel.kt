@@ -50,18 +50,16 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            notes.observePinned().collect { pinned ->
-                _state.update { it.copy(pinnedNotes = pinned, isLoading = false) }
-            }
-        }
-
-        viewModelScope.launch {
-            showAllRecent
-                .flatMapLatest { showAll ->
+            combine(
+                notes.observePinned(),
+                showAllRecent.flatMapLatest { showAll ->
                     notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
-                }
-                .collect { recent ->
-                    _state.update { it.copy(recentNotes = recent, isLoading = false) }
+                },
+            ) { pinned, recent -> pinned to recent }
+                .collect { (pinned, recent) ->
+                    _state.update {
+                        it.copy(pinnedNotes = pinned, recentNotes = recent, isLoading = false)
+                    }
                 }
         }
 
