@@ -57,6 +57,10 @@ data class EditorUiState(
     val strokes: List<InkStroke> = emptyList(),   // saved strokes, minus the ones being erased
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    // ---- Listen ----
+    val canListen: Boolean = false,        // the phone has a voice we can use
+    val isListening: Boolean = false,
+    val speakingBlockId: String? = null,   // the line being read (TITLE_PIECE_ID for the title)
 )
 
 /** Settings of the tool that's selected now (the eraser and hand use the pen's, but never draw). */
@@ -72,7 +76,6 @@ sealed interface EditorEvent {
     data class BackspaceAtStart(val id: String) : EditorEvent
     data class ToggleChecked(val id: String) : EditorEvent
     data class SetBlockType(val type: EditorBlockType) : EditorEvent
-    data object DeleteBlock : EditorEvent
     /** Bold / italic / color on the selected words. [value] = palette name, for color only. */
     data class ToggleStyle(val style: String, val value: String? = null) : EditorEvent
     /** Bullets only: +1 = nest deeper, -1 = less deep. */
@@ -95,4 +98,5 @@ sealed interface EditorEvent {
     data object EraseEnd : EditorEvent
     data object Undo : EditorEvent
     data object Redo : EditorEvent
+    data object ToggleListen : EditorEvent
 }
