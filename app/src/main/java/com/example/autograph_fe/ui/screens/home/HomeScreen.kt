@@ -336,7 +336,8 @@ private fun SearchNavigationContent(
             )
         }
 
-        if (!state.isSearching) {
+        val hasSearchCriteria = state.isSearching || state.searchFilter != SearchFilter.All
+        if (!hasSearchCriteria) {
             if (state.recentSearches.isNotEmpty()) {
                 item(key = "recent_searches") {
                     RecentSearchesSection(

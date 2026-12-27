@@ -119,10 +119,15 @@ class HomeViewModel(
                 searchFilter,
             ) { trimmed, filter -> trimmed to filter }
                 .flatMapLatest { (trimmed, filter) ->
-                    if (trimmed.isEmpty()) {
-                        flowOf(emptyList())
-                    } else {
-                        notes.search(trimmed).map { list -> list.filter { it.matches(filter) } }
+                    // Use the same live note set as Home filters. This also lets a
+                    // filter work without a text query instead of returning no rows.
+                    notes.observeFiltered(false, false, false).map { list ->
+                        list.filter { note ->
+                            (trimmed.isEmpty() ||
+                                note.title.contains(trimmed, ignoreCase = true) ||
+                                note.plainText.contains(trimmed, ignoreCase = true)) &&
+                                note.matches(filter)
+                        }
                     }
                 }
                 .collect { results ->
