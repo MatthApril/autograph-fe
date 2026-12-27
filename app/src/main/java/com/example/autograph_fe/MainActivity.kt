@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
             val savedDarkTheme by appViewModel.darkTheme.collectAsStateWithLifecycle()
             val hasSeenOnboarding by appViewModel.hasSeenOnboarding.collectAsStateWithLifecycle()
             val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()
+            val isLoggingOut by appViewModel.isLoggingOut.collectAsStateWithLifecycle()
+            val logoutError by appViewModel.logoutError.collectAsStateWithLifecycle()
             val isDark = savedDarkTheme ?: isSystemInDarkTheme()   // no choice saved yet: follow the phone
 
             AutographTheme(darkTheme = isDark) {
@@ -66,8 +68,15 @@ class MainActivity : ComponentActivity() {
                         darkThemeMode = savedDarkTheme,
                         onToggleTheme = { appViewModel.setDarkTheme(!isDark) },
                         onSelectThemeMode = { mode -> appViewModel.setDarkTheme(mode) },
-                        onLogOut = { onDone -> appViewModel.logOut(onDone) },
-                        startDestination = if (sessionState == AppViewModel.SessionState.AUTHENTICATED)
+                         onLogOut = { onDone -> appViewModel.logOut(onDone) },
+                         isLoggingOut = isLoggingOut,
+                         logoutError = logoutError,
+                         onDismissLogoutError = appViewModel::clearLogoutError,
+                        onContinueAsGuest = { onReady -> appViewModel.continueAsGuest(onReady) },
+                        startDestination = if (
+                            sessionState == AppViewModel.SessionState.AUTHENTICATED ||
+                            sessionState == AppViewModel.SessionState.GUEST
+                        )
                             Destination.Home else Destination.Welcome,
                     )
                 }

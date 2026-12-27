@@ -12,6 +12,7 @@ import com.example.autograph_fe.data.repository.auth.AuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,10 +28,14 @@ class AppViewModel(
     private val app: AutographApp,
 ) : ViewModel() {
 
-    enum class SessionState { RESTORING, AUTHENTICATED, SIGNED_OUT }
+    enum class SessionState { RESTORING, AUTHENTICATED, GUEST, SIGNED_OUT }
 
     private val _sessionState = kotlinx.coroutines.flow.MutableStateFlow(SessionState.RESTORING)
     val sessionState: StateFlow<SessionState> = _sessionState
+    private val _isLoggingOut = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val isLoggingOut: StateFlow<Boolean> = _isLoggingOut
+    private val _logoutError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val logoutError: StateFlow<String?> = _logoutError
 
     val darkTheme: StateFlow<Boolean?> = userPreferences.darkTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -44,7 +49,10 @@ class AppViewModel(
                 .onSuccess { _sessionState.value = SessionState.AUTHENTICATED }
                 .onFailure {
                     tokenManager.clear()
-                    _sessionState.value = SessionState.SIGNED_OUT
+                    val profile = userPreferences.profile.first()
+                    _sessionState.value = if (
+                        profile?.name.equals("Guest", ignoreCase = true) && profile?.email.isNullOrBlank()
+                    ) SessionState.GUEST else SessionState.SIGNED_OUT
                 }
         }
     }
@@ -56,19 +64,44 @@ class AppViewModel(
         }
     }
 
-    /** Log out (Image 13 step 5): clear tokens -> clearAllTables() -> clear DataStore account data. */
-    fun logOut(onLoggedOut: () -> Unit) {
+    /** Guest sessions are local-only and skip onboarding. */
+    fun continueAsGuest(onReady: () -> Unit) {
         viewModelScope.launch {
-            SyncScheduler.cancel(app)
-            app.sessionMutex.withLock {
-                tokenManager.clear()
-                withContext(Dispatchers.IO) { database.clearAllTables() }
-                userPreferences.clearAccountData()
-                _sessionState.value = SessionState.SIGNED_OUT
-            }
-            onLoggedOut()
+            userPreferences.saveProfile(name = "Guest", email = "", photoUri = null)
+            _sessionState.value = SessionState.GUEST
+            onReady()
         }
     }
+
+    /** Sync first so no local edits are discarded by logout. */
+    fun logOut(onLoggedOut: () -> Unit) {
+        if (_isLoggingOut.value) return
+        viewModelScope.launch {
+            _isLoggingOut.value = true
+            _logoutError.value = null
+            try {
+                SyncScheduler.cancel(app)
+                app.sessionMutex.withLock {
+                    // Guests are local-only and have nothing to upload.
+                    if (tokenManager.getRefreshToken() != null) {
+                        val synced = withContext(Dispatchers.IO) { app.syncRepository.sync() }
+                        check(synced) { "Some changes were rejected by the server." }
+                    }
+                    tokenManager.clear()
+                    withContext(Dispatchers.IO) { database.clearAllTables() }
+                    userPreferences.clearAccountData()
+                    _sessionState.value = SessionState.SIGNED_OUT
+                }
+                onLoggedOut()
+            } catch (e: Exception) {
+                _logoutError.value = e.message ?: "Could not sync your changes. Please try again."
+            } finally {
+                _isLoggingOut.value = false
+            }
+        }
+    }
+
+    fun clearLogoutError() { _logoutError.value = null }
 
     companion object {
         val Factory = viewModelFactory {

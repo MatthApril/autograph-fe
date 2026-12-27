@@ -65,6 +65,12 @@ fun HomeScreen(
     onCreateFolder: (name: String, color: String, icon: String) -> Unit,
     onUpdateProfile: (name: String, photoUri: String?) -> Unit,
     onLogOut: () -> Unit,
+    isLoggingOut: Boolean = false,
+    logoutError: String? = null,
+    onDismissLogoutError: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    onRegister: () -> Unit = {},
+    onGoogleSignIn: (isNewUser: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -127,7 +133,13 @@ fun HomeScreen(
                     darkThemeMode = darkThemeMode,
                     onSelectThemeMode = onSelectThemeMode,
                     onLogOut = onLogOut,
+                    isLoggingOut = isLoggingOut,
+                    logoutError = logoutError,
+                    onDismissLogoutError = onDismissLogoutError,
                     onUpdateProfile = onUpdateProfile,
+                    onLogin = onLogin,
+                    onRegister = onRegister,
+                    onGoogleSignIn = onGoogleSignIn,
                 )
             }
         }

@@ -12,6 +12,12 @@ fun HomeRoute(
     onOpenNote: (String) -> Unit,
     onOpenFolder: (String) -> Unit,
     onLogOut: () -> Unit,
+    isLoggingOut: Boolean = false,
+    logoutError: String? = null,
+    onDismissLogoutError: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    onRegister: () -> Unit = {},
+    onGoogleSignIn: (isNewUser: Boolean) -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -39,5 +45,11 @@ fun HomeRoute(
         onCreateFolder = viewModel::createFolder,
         onUpdateProfile = viewModel::updateProfile,
         onLogOut = onLogOut,
+        isLoggingOut = isLoggingOut,
+        logoutError = logoutError,
+        onDismissLogoutError = onDismissLogoutError,
+        onLogin = onLogin,
+        onRegister = onRegister,
+        onGoogleSignIn = onGoogleSignIn,
     )
 }
