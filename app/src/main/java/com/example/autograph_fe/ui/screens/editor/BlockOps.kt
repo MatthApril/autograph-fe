@@ -156,7 +156,7 @@ fun backspaceAtStart(blocks: List<EditorBlock>, id: String): EditResult? {
         return EditResult(blocks.replaceAt(index, paragraph), id)
     }
     if (index == 0) return null
-    if (blocks[index - 1].type == EditorBlockType.Divider) {
+    if (!blocks[index - 1].type.hasText) {
         return EditResult(blocks.toMutableList().apply { removeAt(index - 1) }, id)
     }
     return mergeWithPrevious(blocks, id)
@@ -179,25 +179,6 @@ fun mergeWithPrevious(blocks: List<EditorBlock>, id: String): EditResult? {
     result[index - 1] = merged
     result.removeAt(index)
     return EditResult(result, merged.id)
-}
-
-/** Removes block [id]. The keyboard moves to the nearest block you can type in. Never leaves the note empty. */
-fun deleteBlock(blocks: List<EditorBlock>, id: String): EditResult {
-    val index = blocks.indexOfFirst { it.id == id }
-    if (index == -1) return EditResult(blocks, id)
-    val rest = blocks.toMutableList().apply { removeAt(index) }
-
-    val before = (index - 1 downTo 0).firstOrNull { rest[it].type.hasText }
-    val after = (index until rest.size).firstOrNull { rest[it].type.hasText }
-    val targetIndex = before ?: after
-    if (targetIndex == null) {
-        val empty = newParagraph()
-        rest.add(index.coerceAtMost(rest.size), empty)
-        return EditResult(rest, empty.id)
-    }
-    val target = rest[targetIndex]
-    rest[targetIndex] = target.copy(value = target.value.copy(selection = TextRange(target.value.text.length)))
-    return EditResult(rest, target.id)
 }
 
 /** ¶ / H / ☑ / • / ❝ : changes the whole block's type. The text stays. */
@@ -395,3 +376,29 @@ private fun clipSpans(spans: List<Span>, from: Int, to: Int): List<Span> =
 
 private fun <T> List<T>.replaceAt(index: Int, item: T): List<T> =
     toMutableList().also { it[index] = item }
+
+// ============ Listen ============
+
+/** One piece to read aloud. [id] = the block it came from (TITLE_PIECE_ID for the title). */
+data class SpeechPiece(val id: String, val text: String)
+
+const val TITLE_PIECE_ID = "title"
+private const val MAX_PIECE_LENGTH = 3_900   // Android reads at most ~4000 characters at once
+
+/** The title, then every line with text, top to bottom. Empty lines, dividers and drawings are skipped. */
+fun speechPieces(title: String, blocks: List<EditorBlock>): List<SpeechPiece> {
+    val pieces = mutableListOf<SpeechPiece>()
+    if (title.isNotBlank()) pieces += SpeechPiece(TITLE_PIECE_ID, title.trim())
+    for (block in blocks) {
+        if (!block.type.hasText) continue
+        val text = block.value.text.trim()
+        if (text.isEmpty()) continue
+        text.chunked(MAX_PIECE_LENGTH).forEachIndexed { i, part ->
+            pieces += SpeechPiece(if (i == 0) block.id else "${block.id}|$i", part)
+        }
+    }
+    return pieces
+}
+
+/** The block a piece belongs to ("abc|2" -> "abc"). */
+fun blockIdOf(pieceId: String): String = pieceId.substringBefore('|')

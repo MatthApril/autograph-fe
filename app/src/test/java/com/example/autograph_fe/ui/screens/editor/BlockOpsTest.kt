@@ -61,13 +61,6 @@ class BlockOpsTest {
     }
 
     @Test
-    fun deletingTheOnlyBlock_leavesOneEmptyParagraph() {
-        val r = deleteBlock(listOf(para("a", "Hi")), "a")
-        assertEquals(1, r.blocks.size)
-        assertEquals("", r.blocks[0].value.text)
-    }
-
-    @Test
     fun typingBeforeBold_movesTheBold() {
         val out = shiftSpans("make bold", "make XX bold", listOf(Span(5, 9, "bold")))
         assertEquals(listOf(Span(8, 12, "bold")), out)
@@ -213,5 +206,25 @@ class BlockOpsTest {
         val heading = EditorBlock(id = "h", type = EditorBlockType.Heading, value = TextFieldValue("-"))
         val r = applyTextChange(listOf(heading), "h", TextFieldValue("- ", TextRange(2)))
         assertEquals("- ", r.blocks[0].value.text)
+    }
+
+    @Test
+    fun listen_readsTitleThenTextLines_skippingDividersAndEmptyLines() {
+        val blocks = listOf(para("a", "First"), divider("d"), para("b", "   "), para("c", "Last"))
+        val pieces = speechPieces("My note", blocks)
+        assertEquals(listOf(TITLE_PIECE_ID, "a", "c"), pieces.map { it.id })
+        assertEquals("Last", pieces.last().text)
+    }
+
+    @Test
+    fun listen_emptyNote_hasNothingToRead() {
+        assertEquals(emptyList<SpeechPiece>(), speechPieces("", listOf(para("a", ""))))
+    }
+
+    @Test
+    fun listen_veryLongLine_isSplitButStaysTheSameLine() {
+        val pieces = speechPieces("", listOf(para("a", "x".repeat(5000))))
+        assertEquals(2, pieces.size)
+        assertEquals(listOf("a", "a"), pieces.map { blockIdOf(it.id) })
     }
 }

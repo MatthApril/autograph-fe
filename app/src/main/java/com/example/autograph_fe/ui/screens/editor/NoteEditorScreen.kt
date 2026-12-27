@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -80,6 +81,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val latestState by rememberUpdatedState(state)
     val latestOnEvent by rememberUpdatedState(onEvent)
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showTypeHint by remember { mutableStateOf(true) }
@@ -89,12 +91,12 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val comingSoon: (String) -> Unit = { feature ->
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(context.getString(R.string.coming_soon_format, feature))
+            snackbarHostState.showSnackbar(resources.getString(R.string.coming_soon_format, feature))
         }
     }
 
     val shareNote: () -> Unit = {
-        val shareTitle = state.title.ifBlank { context.getString(R.string.untitled_note) }
+        val shareTitle = state.title.ifBlank { resources.getString(R.string.untitled_note) }
         val body = NoteContentCodec.toPlainText(state.blocks.toNoteContent())
         val text = if (body.isBlank()) shareTitle else "$shareTitle\n\n$body"
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -102,7 +104,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
             putExtra(Intent.EXTRA_SUBJECT, shareTitle)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_note)))
+        context.startActivity(Intent.createChooser(intent, resources.getString(R.string.share_note)))
     }
 
     val wordCount = remember(state.title, state.blocks) {
@@ -119,6 +121,8 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val isEmptyNote = state.title.isBlank() &&
         state.blocks.all { it.value.text.isBlank() } &&
         state.strokes.isEmpty()
+    val hasText = state.title.isNotBlank() ||
+            state.blocks.any { it.type.hasText && it.value.text.isNotBlank() }
 
     BackHandler { onEvent(EditorEvent.Back) }   // the phone's back gesture also saves first
 
@@ -152,28 +156,29 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                val listenLabel = stringResource(R.string.listen)
+                val listenLabel = stringResource(if (state.isListening) R.string.listen_stop else R.string.listen)
+                val canTap = state.isListening || (state.canListen && hasText)
+                val contentColor = if (canTap) colors.onBackground else colors.onBackground.copy(alpha = 0.35f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface, RoundedCornerShape(14.dp))
-                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                        .clickable { comingSoon(listenLabel) }
+                        .background(
+                            if (state.isListening) colors.primary.copy(alpha = 0.12f) else colors.surface,
+                            RoundedCornerShape(14.dp),
+                        )
+                        .border(1.dp, if (state.isListening) colors.primary else colors.outline, RoundedCornerShape(14.dp))
+                        .clickable(enabled = canTap) { onEvent(EditorEvent.ToggleListen) }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_volume),
+                        painter = painterResource(if (state.isListening) R.drawable.ic_close else R.drawable.ic_volume),
                         contentDescription = null,
-                        tint = colors.onBackground,
+                        tint = contentColor,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = listenLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onBackground,
-                    )
+                    Text(text = listenLabel, style = MaterialTheme.typography.labelMedium, color = contentColor)
                 }
                 val exportLabel = stringResource(R.string.export_pdf_png)
                 NoteMenu(
@@ -330,6 +335,7 @@ fun EditorPage(state: EditorUiState, readOnly: Boolean, onEvent: (EditorEvent) -
             key(block.id) {
                 BlockItem(
                     block = block,
+                    isSpeaking = block.id == state.speakingBlockId,
                     isFocusTarget = block.id == state.focusedBlockId,
                     focusRequest = state.focusRequest,
                     // Backspace at the start does something unless this is a plain paragraph at the very top

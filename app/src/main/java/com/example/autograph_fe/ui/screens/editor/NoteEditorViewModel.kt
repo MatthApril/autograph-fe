@@ -1,5 +1,6 @@
 package com.example.autograph_fe.ui.screens.editor
 
+import android.content.Context
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -46,10 +47,17 @@ class NoteEditorViewModel(
     private val folders: FolderRepository,
     private val ink: InkRepository,          // NEW in C
     private val prefs: UserPreferences,      // NEW in C
+    appContext: Context,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
+    private val reader = NoteReader(
+        context = appContext,
+        onReady = { ok -> _state.update { it.copy(canListen = ok) } },
+        onPieceStart = { id -> _state.update { it.copy(speakingBlockId = blockIdOf(id)) } },
+        onFinished = { _state.update { it.copy(isListening = false, speakingBlockId = null) } },
+    )
 
     private val saveRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val saveLock = Mutex()
@@ -139,12 +147,6 @@ class NoteEditorViewModel(
                 _state.update { it.copy(blocks = changeType(it.blocks, id, event.type), focusedBlockId = id) }
                 requestSave()
             }
-            EditorEvent.DeleteBlock -> {
-                val id = _state.value.focusedBlockId ?: return
-                pushTextUndo()
-                moveFocus(deleteBlock(_state.value.blocks, id))
-                requestSave()
-            }
             is EditorEvent.ToggleStyle -> {
                 val id = _state.value.focusedBlockId ?: return
                 val block = _state.value.blocks.firstOrNull { it.id == id } ?: return
@@ -193,6 +195,7 @@ class NoteEditorViewModel(
             EditorEvent.EraseEnd -> onEraseEnd()
             EditorEvent.Undo -> undo()
             EditorEvent.Redo -> redo()
+            EditorEvent.ToggleListen -> toggleListen()
         }
     }
 
@@ -409,9 +412,26 @@ class NoteEditorViewModel(
         fun factory(noteId: String) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as AutographApp
-                NoteEditorViewModel(noteId, app.noteRepository, app.folderRepository, app.inkRepository, app.userPreferences)
+                NoteEditorViewModel(noteId, app.noteRepository, app.folderRepository, app.inkRepository, app.userPreferences, app)
             }
         }
+    }
+
+    private fun toggleListen() {
+        val s = _state.value
+        if (s.isListening) {
+            reader.stop()
+            _state.update { it.copy(isListening = false, speakingBlockId = null) }
+            return
+        }
+        val pieces = speechPieces(s.title, s.blocks)
+        if (!s.canListen || pieces.isEmpty()) return
+        _state.update { it.copy(isListening = true) }
+        reader.speak(pieces)
+    }
+
+    override fun onCleared() {
+        reader.shutdown()   // leaving the note stops the voice
     }
 }
 
