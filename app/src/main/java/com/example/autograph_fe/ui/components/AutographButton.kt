@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpOffset
@@ -35,6 +36,9 @@ fun AutographButton(
     enabled: Boolean = true,
     isLoading: Boolean = false,
     @DrawableRes trailingIcon: Int? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    borderColor: Color? = null,
 ) {
     val sized = modifier.heightIn(min = 50.dp)
     val isClickable = enabled && !isLoading        // no taps while loading
@@ -77,10 +81,10 @@ fun AutographButton(
         ButtonVariant.Secondary -> OutlinedButton(
             onClick = onClick, modifier = sized, enabled = isClickable,
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                containerColor = containerColor ?: MaterialTheme.colorScheme.surface,
+                contentColor = contentColor ?: MaterialTheme.colorScheme.onSurface,
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, borderColor ?: MaterialTheme.colorScheme.outline),
         ) { label() }
 
         ButtonVariant.Text -> TextButton(

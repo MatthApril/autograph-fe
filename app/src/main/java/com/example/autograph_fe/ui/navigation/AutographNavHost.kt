@@ -1,5 +1,7 @@
 package com.example.autograph_fe.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -24,10 +26,14 @@ fun AutographNavHost(
     onToggleTheme: () -> Unit,
     onSelectThemeMode: (Boolean?) -> Unit,
     onLogOut: (onLoggedOut: () -> Unit) -> Unit,
+    isLoggingOut: Boolean = false,
+    logoutError: String? = null,
+    onDismissLogoutError: () -> Unit = {},
+    onContinueAsGuest: (onReady: () -> Unit) -> Unit,
     startDestination: Destination = Destination.Welcome,
     navController: NavHostController = rememberNavController(),
 ) {
-    // After login, register or guest: onboarding the first time, Home after that
+    // Authenticated users use onboarding state; guests always go straight to Home.
     val enterApp: () -> Unit = {
         val next = if (hasSeenOnboarding) Destination.Home else Destination.Onboarding
         navController.navigate(next) {
@@ -35,7 +41,14 @@ fun AutographNavHost(
         }
     }
 
-    NavHost(navController = navController, startDestination = startDestination) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+    ) {
 
         composable<Destination.Welcome> {
             WelcomeScreen(
@@ -43,7 +56,13 @@ fun AutographNavHost(
                 onToggleTheme = onToggleTheme,
                 onCreateAccount = { navController.navigate(Destination.Register) },
                 onLogIn = { navController.navigate(Destination.Login) },
-                onContinueAsGuest = enterApp,
+                onContinueAsGuest = {
+                    onContinueAsGuest {
+                        navController.navigate(Destination.Home) {
+                            popUpTo(Destination.Welcome) { inclusive = true }
+                        }
+                    }
+                },
             )
         }
 
@@ -151,6 +170,18 @@ fun AutographNavHost(
                     onLogOut {
                         navController.navigate(Destination.Welcome) {
                             popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+                isLoggingOut = isLoggingOut,
+                logoutError = logoutError,
+                onDismissLogoutError = onDismissLogoutError,
+                onLogin = { navController.navigate(Destination.Login) },
+                onRegister = { navController.navigate(Destination.Register) },
+                onGoogleSignIn = { isNewUser ->
+                    if (isNewUser) {
+                        navController.navigate(Destination.Onboarding) {
+                            popUpTo(Destination.Home) { inclusive = true }
                         }
                     }
                 },

@@ -265,26 +265,10 @@ fun FolderDetailScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
-                            text = { Text(stringResource(R.string.rename_folder)) },
+                            text = { Text(stringResource(R.string.edit_folder)) },
                             onClick = {
                                 menuOpen = false
                                 focusNameOnOpen = true
-                                showEditSheet = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_palette),
-                                    contentDescription = null,
-                                    tint = colors.onSurface,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            text = { Text(stringResource(R.string.change_color)) },
-                            onClick = {
-                                menuOpen = false
-                                focusNameOnOpen = false
                                 showEditSheet = true
                             },
                         )

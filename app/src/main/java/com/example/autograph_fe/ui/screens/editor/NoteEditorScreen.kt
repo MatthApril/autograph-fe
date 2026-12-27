@@ -88,7 +88,6 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     var showDrawHint by remember { mutableStateOf(true) }
     var showInsertSheet by remember { mutableStateOf(false) }
     var showMoveFolderSheet by remember { mutableStateOf(false) }
-
     val comingSoon: (String) -> Unit = { feature ->
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -323,6 +322,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
             onDismiss = { showMoveFolderSheet = false },
         )
     }
+
 }
 
 /** The title + every block + empty room at the bottom. One Column (not LazyColumn): drawing needs the whole page. */

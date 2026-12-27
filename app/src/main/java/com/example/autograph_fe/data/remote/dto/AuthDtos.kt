@@ -34,3 +34,7 @@ data class SessionDto(
     @Json(name = "access_token") val accessToken: String,
     @Json(name = "refresh_token") val refreshToken: String,
 )
+
+data class AccessTokenDto(
+    @Json(name = "access_token") val accessToken: String,
+)

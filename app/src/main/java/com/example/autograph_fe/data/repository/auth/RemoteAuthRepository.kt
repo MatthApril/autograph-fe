@@ -55,6 +55,13 @@ class RemoteAuthRepository(
         )
     }
 
+    override suspend fun restoreSession(): Result<Unit> = safeCall {
+        val refreshToken = tokenManager.getRefreshToken()
+            ?: throw AuthError.InvalidCredentials
+        val refreshed = service.refreshToken("Bearer $refreshToken").requireData()
+        tokenManager.updateAccessToken(refreshed.accessToken)
+    }
+
     /** Runs a request and turns any failure into Result.failure(AuthError). */
     private suspend fun <T> safeCall(block: suspend () -> T): Result<T> =
         try {

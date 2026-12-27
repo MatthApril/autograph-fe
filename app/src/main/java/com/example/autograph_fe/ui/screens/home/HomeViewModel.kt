@@ -15,6 +15,7 @@ import com.example.autograph_fe.ui.util.formatHeaderDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,6 +33,7 @@ class HomeViewModel(
     private val folders: FolderRepository,
     private val profileRepo: ProfileRepository,
     private val recentSearch: RecentSearch,
+    private val lastSync: Flow<Long?>,
     private val onProfileError: (String) -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -50,18 +52,29 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            notes.observePinned().collect { pinned ->
-                _state.update { it.copy(pinnedNotes = pinned, isLoading = false) }
-            }
-        }
-
-        viewModelScope.launch {
-            showAllRecent
-                .flatMapLatest { showAll ->
-                    notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
-                }
-                .collect { recent ->
-                    _state.update { it.copy(recentNotes = recent, isLoading = false) }
+            combine(
+                combine(
+                    notes.observePinned(),
+                    showAllRecent.flatMapLatest { showAll ->
+                        notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
+                    },
+                ) { pinned, recent -> pinned to recent },
+                profileRepo.profile,
+                lastSync,
+            ) { (pinned, recent), profile, syncedAt ->
+                Triple(pinned, recent, profile to syncedAt)
+            }.collect { (pinned, recent, syncState) ->
+                    val (profile, syncedAt) = syncState
+                    val isGuest = profile?.name.equals("Guest", ignoreCase = true) && profile?.email.isNullOrBlank()
+                    val waitingForInitialSync = profile == null || (!isGuest && syncedAt == null)
+                    _state.update {
+                        it.copy(
+                            pinnedNotes = pinned,
+                            recentNotes = recent,
+                            profile = profile,
+                            isLoading = waitingForInitialSync,
+                        )
+                    }
                 }
         }
 
@@ -129,11 +142,6 @@ class HomeViewModel(
             }
         }
 
-        viewModelScope.launch {
-            profileRepo.profile.collect { userProfile ->
-                _state.update { it.copy(profile = userProfile) }
-            }
-        }
     }
 
     fun selectNavigation(navigation: HomeNavigation) {
@@ -262,6 +270,7 @@ class HomeViewModel(
                     profileRepo = app.profileRepository,
                     onProfileError = { android.widget.Toast.makeText(app, it, android.widget.Toast.LENGTH_LONG).show() },
                     recentSearch = app.userPreferences,
+                    lastSync = app.userPreferences.lastSync,
                 )
             }
         }

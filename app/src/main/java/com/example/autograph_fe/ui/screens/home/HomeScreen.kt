@@ -65,6 +65,12 @@ fun HomeScreen(
     onCreateFolder: (name: String, color: String, icon: String) -> Unit,
     onUpdateProfile: (name: String, photoUri: String?) -> Unit,
     onLogOut: () -> Unit,
+    isLoggingOut: Boolean = false,
+    logoutError: String? = null,
+    onDismissLogoutError: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    onRegister: () -> Unit = {},
+    onGoogleSignIn: (isNewUser: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -97,6 +103,7 @@ fun HomeScreen(
                     onSelectFilter = onSelectFilter,
                     onToggleShowAllRecent = onToggleShowAllRecent,
                     onOpenNote = onOpenNote,
+                    onNewNote = onNewNote,
                     onPinToggle = onPinToggle,
                     onFavoriteToggle = onFavoriteToggle,
                     onDeleteNote = onDeleteNote,
@@ -127,7 +134,13 @@ fun HomeScreen(
                     darkThemeMode = darkThemeMode,
                     onSelectThemeMode = onSelectThemeMode,
                     onLogOut = onLogOut,
+                    isLoggingOut = isLoggingOut,
+                    logoutError = logoutError,
+                    onDismissLogoutError = onDismissLogoutError,
                     onUpdateProfile = onUpdateProfile,
+                    onLogin = onLogin,
+                    onRegister = onRegister,
+                    onGoogleSignIn = onGoogleSignIn,
                 )
             }
         }
@@ -151,6 +164,7 @@ private fun NotesHomeNavigationContent(
     onSelectFilter: (NotesFilter) -> Unit,
     onToggleShowAllRecent: () -> Unit,
     onOpenNote: (String) -> Unit,
+    onNewNote: () -> Unit,
     onPinToggle: (Note) -> Unit,
     onFavoriteToggle: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
@@ -201,32 +215,48 @@ private fun NotesHomeNavigationContent(
                 }
             }
 
+            state.pinnedNotes.isEmpty() && state.recentNotes.isEmpty() -> {
+                item(key = "notes_empty") {
+                    NotesEmptyState(
+                        onNewNote = onNewNote,
+                    )
+                }
+            }
+
             state.selectedFilter != NotesFilter.All -> {
-                noteItems(
-                    notes = state.filteredNotes,
-                    isGrid = isGrid,
-                    sectionPrefix = "filtered",
-                    onOpenNote = onOpenNote,
-                    onPinToggle = onPinToggle,
-                    onFavoriteToggle = onFavoriteToggle,
-                    onDeleteNote = onDeleteNote,
-                )
+                if (state.filteredNotes.isEmpty()) {
+                    item(key = "filtered_empty") {
+                        NotesEmptyState(
+                            onNewNote = null,
+                        )
+                    }
+                } else {
+                    noteItems(
+                        notes = state.filteredNotes,
+                        isGrid = isGrid,
+                        sectionPrefix = "filtered",
+                        onOpenNote = onOpenNote,
+                        onPinToggle = onPinToggle,
+                        onFavoriteToggle = onFavoriteToggle,
+                        onDeleteNote = onDeleteNote,
+                    )
+                }
             }
 
             else -> {
-                item(key = "pinned_header") {
-                    val countLabel = if (state.pinnedNotes.size == 1) {
-                        stringResource(R.string.notes_count_single)
-                    } else {
-                        stringResource(R.string.notes_count_plural, state.pinnedNotes.size)
-                    }
-                    SectionHeader(
-                        title = stringResource(R.string.section_pinned),
-                        trailingText = countLabel,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
                 if (state.pinnedNotes.isNotEmpty()) {
+                    item(key = "pinned_header") {
+                        val countLabel = if (state.pinnedNotes.size == 1) {
+                            stringResource(R.string.notes_count_single)
+                        } else {
+                            stringResource(R.string.notes_count_plural, state.pinnedNotes.size)
+                        }
+                        SectionHeader(
+                            title = stringResource(R.string.section_pinned),
+                            trailingText = countLabel,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
                     noteItems(
                         notes = state.pinnedNotes,
                         isGrid = isGrid,
@@ -238,17 +268,17 @@ private fun NotesHomeNavigationContent(
                     )
                 }
 
-                item(key = "recent_header") {
-                    SectionHeader(
-                        title = stringResource(R.string.section_recent),
-                        trailingText = stringResource(
-                            if (state.showAllRecent) R.string.show_less else R.string.see_all
-                        ),
-                        onTrailingClick = onToggleShowAllRecent,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
                 if (state.recentNotes.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        SectionHeader(
+                            title = stringResource(R.string.section_recent),
+                            trailingText = stringResource(
+                                if (state.showAllRecent) R.string.show_less else R.string.see_all
+                            ),
+                            onTrailingClick = onToggleShowAllRecent,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
                     noteItems(
                         notes = state.recentNotes,
                         isGrid = isGrid,
