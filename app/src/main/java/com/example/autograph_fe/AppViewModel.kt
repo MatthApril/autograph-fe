@@ -84,8 +84,13 @@ class AppViewModel(
                 app.sessionMutex.withLock {
                     // Guests are local-only and have nothing to upload.
                     if (tokenManager.getRefreshToken() != null) {
-                        val synced = withContext(Dispatchers.IO) { app.syncRepository.sync() }
-                        check(synced) { "Some changes were rejected by the server." }
+                        val hasPendingChanges = withContext(Dispatchers.IO) {
+                            app.syncRepository.hasPendingChanges()
+                        }
+                        if (hasPendingChanges) {
+                            val synced = withContext(Dispatchers.IO) { app.syncRepository.sync() }
+                            check(synced) { "Some changes were rejected by the server." }
+                        }
                     }
                     tokenManager.clear()
                     withContext(Dispatchers.IO) { database.clearAllTables() }

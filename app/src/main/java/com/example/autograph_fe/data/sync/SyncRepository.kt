@@ -8,6 +8,12 @@ import kotlinx.coroutines.flow.first
 
 class SyncRepository(private val db: AppDatabase, private val prefs: UserPreferences,
                      private val api: SyncService) {
+    suspend fun hasPendingChanges(): Boolean = db.withTransaction {
+        db.folderDao().getPending().isNotEmpty() ||
+            db.noteDao().getPending().isNotEmpty() ||
+            db.inkStrokeDao().getPending().isNotEmpty()
+    }
+
     /**
      * Used when a guest becomes an authenticated user. Pull the account first,
      * keep local pending rows, then push those rows into the new account.
