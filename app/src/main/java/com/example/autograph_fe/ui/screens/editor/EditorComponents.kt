@@ -245,6 +245,7 @@ fun BlockItem(
     showPlaceholder: Boolean,
     readOnly: Boolean,
     onEvent: (EditorEvent) -> Unit,
+    isSpeaking: Boolean = false,
 ) {
     when (block.type) {
         EditorBlockType.Unsupported -> {
@@ -282,6 +283,10 @@ fun BlockItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .background(
+                if (isSpeaking) colors.primary.copy(alpha = 0.12f) else Color.Transparent,
+                RoundedCornerShape(6.dp),
+            )
             .padding(start = if (block.type == EditorBlockType.Bullet) (block.indent * 20).dp else 0.dp)
             .padding(vertical = 2.dp),
     ) {

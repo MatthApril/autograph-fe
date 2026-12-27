@@ -120,6 +120,8 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val isEmptyNote = state.title.isBlank() &&
         state.blocks.all { it.value.text.isBlank() } &&
         state.strokes.isEmpty()
+    val hasText = state.title.isNotBlank() ||
+            state.blocks.any { it.type.hasText && it.value.text.isNotBlank() }
 
     BackHandler { onEvent(EditorEvent.Back) }   // the phone's back gesture also saves first
 
@@ -153,28 +155,29 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                val listenLabel = stringResource(R.string.listen)
+                val listenLabel = stringResource(if (state.isListening) R.string.listen_stop else R.string.listen)
+                val canTap = state.isListening || (state.canListen && hasText)
+                val contentColor = if (canTap) colors.onBackground else colors.onBackground.copy(alpha = 0.35f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface, RoundedCornerShape(14.dp))
-                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                        .clickable { comingSoon(listenLabel) }
+                        .background(
+                            if (state.isListening) colors.primary.copy(alpha = 0.12f) else colors.surface,
+                            RoundedCornerShape(14.dp),
+                        )
+                        .border(1.dp, if (state.isListening) colors.primary else colors.outline, RoundedCornerShape(14.dp))
+                        .clickable(enabled = canTap) { onEvent(EditorEvent.ToggleListen) }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_volume),
+                        painter = painterResource(if (state.isListening) R.drawable.ic_close else R.drawable.ic_volume),
                         contentDescription = null,
-                        tint = colors.onBackground,
+                        tint = contentColor,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = listenLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onBackground,
-                    )
+                    Text(text = listenLabel, style = MaterialTheme.typography.labelMedium, color = contentColor)
                 }
                 val exportLabel = stringResource(R.string.export_pdf_png)
                 NoteMenu(
@@ -330,6 +333,7 @@ fun EditorPage(state: EditorUiState, readOnly: Boolean, onEvent: (EditorEvent) -
             key(block.id) {
                 BlockItem(
                     block = block,
+                    isSpeaking = block.id == state.speakingBlockId,
                     isFocusTarget = block.id == state.focusedBlockId,
                     focusRequest = state.focusRequest,
                     // Backspace at the start does something unless this is a plain paragraph at the very top
