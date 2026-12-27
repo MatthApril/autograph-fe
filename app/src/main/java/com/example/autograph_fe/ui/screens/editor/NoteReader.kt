@@ -12,7 +12,7 @@ class NoteReader(
     private val onPieceStart: (pieceId: String) -> Unit,
     private val onFinished: () -> Unit,
 ) {
-    private lateinit var tts: TextToSpeech
+    private val tts: TextToSpeech
     private var lastPieceId: String? = null
 
     init {

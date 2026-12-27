@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -80,6 +81,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val latestState by rememberUpdatedState(state)
     val latestOnEvent by rememberUpdatedState(onEvent)
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showTypeHint by remember { mutableStateOf(true) }
@@ -90,12 +92,12 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val comingSoon: (String) -> Unit = { feature ->
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(context.getString(R.string.coming_soon_format, feature))
+            snackbarHostState.showSnackbar(resources.getString(R.string.coming_soon_format, feature))
         }
     }
 
     val shareNote: () -> Unit = {
-        val shareTitle = state.title.ifBlank { context.getString(R.string.untitled_note) }
+        val shareTitle = state.title.ifBlank { resources.getString(R.string.untitled_note) }
         val body = NoteContentCodec.toPlainText(state.blocks.toNoteContent())
         val text = if (body.isBlank()) shareTitle else "$shareTitle\n\n$body"
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -103,7 +105,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
             putExtra(Intent.EXTRA_SUBJECT, shareTitle)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_note)))
+        context.startActivity(Intent.createChooser(intent, resources.getString(R.string.share_note)))
     }
 
     val wordCount = remember(state.title, state.blocks) {

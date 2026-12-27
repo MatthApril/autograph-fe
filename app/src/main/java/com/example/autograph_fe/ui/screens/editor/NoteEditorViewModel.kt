@@ -432,7 +432,6 @@ class NoteEditorViewModel(
 
     override fun onCleared() {
         reader.shutdown()   // leaving the note stops the voice
-        super.onCleared()
     }
 }
 
