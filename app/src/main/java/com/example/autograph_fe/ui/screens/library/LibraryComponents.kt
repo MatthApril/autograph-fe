@@ -458,15 +458,13 @@ fun FolderEditorSheet(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(
-                            if (isEdit) R.string.edit_folder_eyebrow else R.string.organize_notes_eyebrow
-                        ),
+                        text = stringResource(R.string.organize_notes_eyebrow),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = stringResource(if (isEdit) R.string.rename_folder else R.string.new_folder),
+                        text = stringResource(if (isEdit) R.string.edit_folder else R.string.new_folder),
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.onSurface,
                     )
