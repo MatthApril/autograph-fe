@@ -87,7 +87,7 @@ class AutographApp : Application() {
         RetrofitClient.authenticated.create(SyncService::class.java)) }
     val profileRepository: ProfileRepository by lazy {
         if (USE_FAKE_BACKEND) FakeProfileRepository(userPreferences)
-        else RemoteProfileRepository(this, userPreferences, database, profileApi, sessionMutex)
+        else RemoteProfileRepository(this, userPreferences, database, profileApi, sessionMutex, syncRepository)
     }
 
     override fun onCreate() {

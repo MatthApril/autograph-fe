@@ -120,10 +120,6 @@ class LoginViewModel(
                 // TODO: POST /api/v1/auth/google
                 Log.d("GoogleAuth", "Google Sign-In successful")
 
-                _uiState.update {
-                    it.copy(isLoading = false)
-                }
-
                 authRepository.signInWithGoogle(idToken)
                     .onSuccess { result ->
                         profileRepository.saveLoggedInUser(result.user)

@@ -6,6 +6,7 @@ import com.example.autograph_fe.data.local.AppDatabase
 import com.example.autograph_fe.data.preferences.UserPreferences
 import com.example.autograph_fe.data.remote.services.ProfileService
 import com.example.autograph_fe.data.sync.SyncScheduler
+import com.example.autograph_fe.data.sync.SyncRepository
 import com.example.autograph_fe.models.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -17,16 +18,27 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class RemoteProfileRepository(private val context: Context, private val prefs: UserPreferences,
-    private val db: AppDatabase, private val api: ProfileService, private val mutex: Mutex) : ProfileRepository {
+    private val db: AppDatabase, private val api: ProfileService, private val mutex: Mutex,
+    private val syncRepository: SyncRepository) : ProfileRepository {
     override val profile = prefs.profile
     override suspend fun saveLoggedInUser(user: User) {
+        var mergeGuestData = false
         mutex.withLock {
-            if (prefs.profile.first()?.email?.equals(user.email, true) != true) {
-                // Prevent guest or previous-account records from being uploaded to the new account.
-                withContext(Dispatchers.IO) { db.clearAllTables() }
+            val previous = prefs.profile.first()
+            if (previous?.email?.equals(user.email, true) != true) {
+                val wasGuest = previous?.name.equals("Guest", ignoreCase = true) && previous?.email.isNullOrBlank()
+                if (!wasGuest) {
+                    // Do not mix cached rows from a different authenticated account.
+                    withContext(Dispatchers.IO) { db.clearAllTables() }
+                } else {
+                    mergeGuestData = true
+                }
                 prefs.clearAccountData()
             }
             prefs.saveProfile(user.name, user.email, user.pictureUrl)
+            if (mergeGuestData) {
+                check(syncRepository.syncAccountSwitch()) { "Could not sync guest notes to the new account." }
+            }
         }
         SyncScheduler.periodic(context)
         SyncScheduler.request(context, 0)
