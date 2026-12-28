@@ -131,4 +131,59 @@ interface NoteDao {
 
     @Query("UPDATE notes SET folder_id = NULL WHERE folder_id = :folderId")
     suspend fun detachDeletedFolder(folderId: String)
+
+    // ---------------- Recently deleted (Trash) ----------------
+
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE deleted_at IS NOT NULL AND deleted_at > :cutoff
+        ORDER BY deleted_at DESC
+        """
+    )
+    fun observeDeleted(cutoff: Long): Flow<List<NoteEntity>>
+
+    @Query("SELECT COUNT(*) FROM notes WHERE deleted_at IS NOT NULL AND deleted_at > :cutoff")
+    fun observeDeletedCount(cutoff: Long): Flow<Int>
+
+    @Query(
+        """
+        UPDATE notes
+        SET deleted_at = NULL,
+            folder_id = CASE
+                WHEN folder_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM folders WHERE id = notes.folder_id AND deleted_at IS NULL
+                ) THEN NULL
+                ELSE folder_id
+            END,
+            updated_at = MAX(:now, updated_at + 1),
+            pending_sync = 1
+        WHERE id = :id AND deleted_at IS NOT NULL
+        """
+    )
+    suspend fun restore(id: String, now: Long): Int
+
+    @Query("DELETE FROM notes WHERE id = :id AND deleted_at IS NOT NULL AND pending_sync = 0")
+    suspend fun deleteForeverIfSynced(id: String): Int
+
+    @Query("DELETE FROM notes WHERE id = :id AND deleted_at IS NOT NULL")
+    suspend fun deleteForever(id: String): Int
+
+    @Query("DELETE FROM notes WHERE deleted_at IS NOT NULL AND pending_sync = 0")
+    suspend fun emptyDeletedIfSynced(): Int
+
+    @Query("DELETE FROM notes WHERE deleted_at IS NOT NULL")
+    suspend fun emptyDeleted(): Int
+
+    @Query("SELECT COUNT(*) FROM notes WHERE deleted_at IS NOT NULL AND pending_sync = 1")
+    suspend fun countPendingDeleted(): Int
+
+    @Query("DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at <= :cutoff AND pending_sync = 0")
+    suspend fun purgeExpiredIfSynced(cutoff: Long): Int
+
+    @Query("DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at <= :cutoff")
+    suspend fun purgeExpired(cutoff: Long): Int
+
+    @Query("SELECT COUNT(*) FROM notes WHERE deleted_at IS NOT NULL AND deleted_at <= :cutoff AND pending_sync = 1")
+    suspend fun countPendingExpired(cutoff: Long): Int
 }

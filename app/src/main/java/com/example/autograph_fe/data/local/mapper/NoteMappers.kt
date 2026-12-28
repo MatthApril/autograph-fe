@@ -31,6 +31,7 @@ fun NoteEntity.toNote(): Note {
         pinnedAt = pinnedAt,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        deletedAt = deletedAt,
     )
 }
 

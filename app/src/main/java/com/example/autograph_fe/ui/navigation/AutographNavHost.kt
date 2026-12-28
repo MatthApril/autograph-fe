@@ -8,12 +8,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.autograph_fe.ui.screens.about.AboutRoute
 import com.example.autograph_fe.ui.screens.auth.LoginRoute
 import com.example.autograph_fe.ui.screens.editor.NoteEditorRoute
 import com.example.autograph_fe.ui.screens.auth.RegisterRoute
 import com.example.autograph_fe.ui.screens.home.HomeRoute
 import com.example.autograph_fe.ui.screens.library.FolderDetailRoute
 import com.example.autograph_fe.ui.screens.onboarding.OnboardingRoute
+import com.example.autograph_fe.ui.screens.trash.TrashRoute
 import com.example.autograph_fe.ui.screens.verify.VerifiedRoute
 import com.example.autograph_fe.ui.screens.verify.VerifyEmailRoute
 import com.example.autograph_fe.ui.screens.welcome.WelcomeScreen
@@ -166,6 +168,8 @@ fun AutographNavHost(
                 onSelectThemeMode = onSelectThemeMode,
                 onOpenNote = { id -> navController.navigate(Destination.NoteEditor(id)) },
                 onOpenFolder = { id -> navController.navigate(Destination.FolderDetail(id)) },
+                onOpenTrash = { navController.navigate(Destination.Trash) },
+                onOpenAbout = { navController.navigate(Destination.About) },
                 onLogOut = {
                     onLogOut {
                         navController.navigate(Destination.Welcome) {
@@ -199,6 +203,18 @@ fun AutographNavHost(
         composable<Destination.NoteEditor> { entry ->
             NoteEditorRoute(
                 noteId = entry.toRoute<Destination.NoteEditor>().noteId,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<Destination.About> {
+            AboutRoute(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<Destination.Trash> {
+            TrashRoute(
                 onBack = { navController.popBackStack() },
             )
         }

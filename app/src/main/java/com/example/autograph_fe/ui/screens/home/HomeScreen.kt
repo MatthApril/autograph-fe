@@ -38,7 +38,7 @@ import com.example.autograph_fe.data.sample.SampleFolders
 import com.example.autograph_fe.data.sample.SampleNotes
 import com.example.autograph_fe.ui.screens.library.FolderEditorSheet
 import com.example.autograph_fe.ui.screens.library.LibraryTabContent
-import com.example.autograph_fe.ui.screens.settings.SettingsContent
+import com.example.autograph_fe.ui.screens.settings.SettingsRoute
 import com.example.autograph_fe.ui.theme.AutographTheme
 
 @Composable
@@ -62,8 +62,9 @@ fun HomeScreen(
     onFavoriteToggle: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
     onOpenFolder: (String) -> Unit,
+    onOpenTrash: () -> Unit = {},
     onCreateFolder: (name: String, color: String, icon: String) -> Unit,
-    onUpdateProfile: (name: String, photoUri: String?) -> Unit,
+    onOpenAbout: () -> Unit = {},
     onLogOut: () -> Unit,
     isLoggingOut: Boolean = false,
     logoutError: String? = null,
@@ -125,19 +126,20 @@ fun HomeScreen(
                 HomeNavigation.Library -> LibraryTabContent(
                     folders = state.folders,
                     totalNotesCount = state.totalNotesCount,
+                    trashCount = state.trashCount,
                     onOpenFolder = onOpenFolder,
+                    onOpenTrash = onOpenTrash,
                     onNewFolderClick = { showNewFolderSheet = true },
                 )
 
-                HomeNavigation.Settings -> SettingsContent(
-                    profile = state.profile,
+                HomeNavigation.Settings -> SettingsRoute(
                     darkThemeMode = darkThemeMode,
                     onSelectThemeMode = onSelectThemeMode,
+                    onOpenAbout = onOpenAbout,
                     onLogOut = onLogOut,
                     isLoggingOut = isLoggingOut,
                     logoutError = logoutError,
                     onDismissLogoutError = onDismissLogoutError,
-                    onUpdateProfile = onUpdateProfile,
                     onLogin = onLogin,
                     onRegister = onRegister,
                     onGoogleSignIn = { isNewUser ->
@@ -496,7 +498,6 @@ private fun HomeScreenListPreview() {
             onDeleteNote = {},
             onOpenFolder = {},
             onCreateFolder = { _, _, _ -> },
-            onUpdateProfile = { _, _ -> },
             onLogOut = {},
         )
     }
@@ -538,7 +539,6 @@ private fun HomeScreenGridPreview() {
             onDeleteNote = {},
             onOpenFolder = {},
             onCreateFolder = { _, _, _ -> },
-            onUpdateProfile = { _, _ -> },
             onLogOut = {},
         )
     }

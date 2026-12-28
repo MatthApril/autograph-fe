@@ -29,4 +29,12 @@ sealed interface Destination {
     /** Opens one folder in Library. */
     @Serializable
     data class FolderDetail(val folderId: String) : Destination
+
+    /** Opens About Autograph. */
+    @Serializable
+    data object About : Destination
+
+    /** Opens the Recently deleted (trash). */
+    @Serializable
+    data object Trash : Destination
 }

@@ -13,4 +13,5 @@ data class Note(
     val pinnedAt: Long?,
     val createdAt: Long,
     val updatedAt: Long,
+    val deletedAt: Long? = null,
 )

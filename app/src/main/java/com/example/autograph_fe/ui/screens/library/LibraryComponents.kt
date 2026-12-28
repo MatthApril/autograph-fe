@@ -106,6 +106,8 @@ fun LibraryTabContent(
     onOpenFolder: (String) -> Unit,
     onNewFolderClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trashCount: Int = 0,
+    onOpenTrash: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(18.dp)
@@ -306,6 +308,67 @@ fun LibraryTabContent(
                 }
             }
         }
+
+        item(key = "recently_deleted_row") {
+            RecentlyDeletedRow(
+                count = trashCount,
+                cardShape = cardShape,
+                onClick = onOpenTrash,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentlyDeletedRow(
+    count: Int,
+    cardShape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(colors.surface, cardShape)
+            .border(1.dp, colors.outline, cardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.background),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete),
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.recently_deleted),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = colors.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
@@ -30,19 +31,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.autograph_fe.R
 import com.example.autograph_fe.ui.theme.AutographTheme
 
+enum class DialogLayout { Centered, StartAligned }
+
 /**
- * The app's confirmation dialog: optional icon, serif title, short message, a primary button
- * and an optional text link. Reuse it for every confirmation, like "Delete note?".
+ * The app's confirmation dialog: optional icon, title, short message, a primary button
+ * and an optional secondary action. Reuse it for every confirmation, like "Delete note?" or "Log out?".
  */
 @Composable
 fun AutographDialog(
@@ -55,6 +60,7 @@ fun AutographDialog(
     secondaryText: String? = null,
     onSecondaryClick: () -> Unit = onDismissRequest,
     isDestructive: Boolean = false,
+    layout: DialogLayout = DialogLayout.Centered,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,                              // back button or tap outside
@@ -67,6 +73,8 @@ fun AutographDialog(
         val colors = MaterialTheme.colorScheme
         val shape = RoundedCornerShape(24.dp)
 
+        val isStartAligned = layout == DialogLayout.StartAligned
+
         Column(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
@@ -77,7 +85,7 @@ fun AutographDialog(
                 )
                 .background(colors.surface, shape)
                 .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (isStartAligned) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             if (iconRes != null) {
                 Box(
@@ -98,11 +106,52 @@ fun AutographDialog(
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = TextAlign.Center)
+            Text(
+                text = title,
+                style = if (isStartAligned) {
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = colors.onSurface,
+                textAlign = if (isStartAligned) TextAlign.Start else TextAlign.Center,
+            )
             Spacer(Modifier.height(8.dp))
-            Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(22.dp))
-            if (isDestructive) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = if (isStartAligned) TextAlign.Start else TextAlign.Center,
+            )
+            Spacer(Modifier.height(if (isStartAligned) 16.dp else 22.dp))
+            if (isStartAligned) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (secondaryText != null) {
+                        TextButton(onClick = onSecondaryClick) {
+                            Text(
+                                text = secondaryText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    TextButton(onClick = onPrimaryClick) {
+                        Text(
+                            text = primaryText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isDestructive) colors.error else colors.primary,
+                        )
+                    }
+                }
+            } else if (isDestructive) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth(),

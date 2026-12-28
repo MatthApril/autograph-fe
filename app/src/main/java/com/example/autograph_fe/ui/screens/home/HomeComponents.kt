@@ -153,6 +153,8 @@ fun UserAvatar(
     size: Dp,
     showOnlineDot: Boolean,
     modifier: Modifier = Modifier,
+    statusDotColor: Color? = null,
+    statusDotBorderColor: Color = MaterialTheme.colorScheme.background,
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -213,16 +215,17 @@ fun UserAvatar(
                 )
             }
         }
-        if (showOnlineDot) {
+        val dotColor = statusDotColor ?: if (showOnlineDot) AutographTheme.extraColors.success else null
+        if (dotColor != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(12.dp)
                     .clip(CircleShape)
-                    .background(colors.background)
+                    .background(statusDotBorderColor)
                     .padding(2.dp)
                     .clip(CircleShape)
-                    .background(AutographTheme.extraColors.success),
+                    .background(dotColor),
             )
         }
     }
