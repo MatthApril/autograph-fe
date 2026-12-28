@@ -1,5 +1,6 @@
 package com.example.autograph_fe.ui.screens.home
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -43,6 +44,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,10 +62,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -93,7 +102,7 @@ import androidx.compose.ui.unit.sp
 import com.example.autograph_fe.R
 import com.example.autograph_fe.data.model.Note
 import com.example.autograph_fe.data.model.UserProfile
-import com.example.autograph_fe.ui.components.DeleteNoteDialog
+import com.example.autograph_fe.data.model.NoteContentCodec
 import com.example.autograph_fe.ui.theme.Amber
 import com.example.autograph_fe.ui.theme.AutographTheme
 import com.example.autograph_fe.ui.theme.Danger
@@ -103,6 +112,8 @@ import com.example.autograph_fe.ui.theme.SourceSerif
 import com.example.autograph_fe.ui.theme.softShadow
 import com.example.autograph_fe.ui.util.formatNoteTimestamp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -592,6 +603,7 @@ fun NoteCard(
     onPinToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
     onDelete: () -> Unit,
+    onMoveToFolder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -605,7 +617,8 @@ fun NoteCard(
     val actionWidthPx = with(LocalDensity.current) { 52.dp.toPx() }
     val offsetX = remember(note.id, isGrid) { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    var confirmDelete by remember { mutableStateOf(false) }
+    var menuExpanded by remember(note.id) { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Box(
         modifier = modifier
@@ -645,7 +658,7 @@ fun NoteCard(
                 tint = colors.error,
                 onClick = {
                     scope.launch { offsetX.animateTo(0f) }
-                    confirmDelete = true
+                    onDelete()
                 },
             )
         }
@@ -684,6 +697,85 @@ fun NoteCard(
                 },
         ) {
 
+            val wideFooter = isGrid && showPreviewPane
+            val footer: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = formatNoteTimestamp(note.updatedAt),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 11.sp,
+                        ),
+                        color = colors.onSurfaceVariant,
+                        maxLines = if (wideFooter) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more_horiz),
+                                contentDescription = stringResource(R.string.note_card_actions),
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp).rotate(90f),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = colors.surface,
+                        ) {
+                            NoteCardAction(
+                                label = if (isPinned) R.string.unpin_note else R.string.pin_note,
+                                icon = if (isPinned) R.drawable.ic_pin else R.drawable.ic_pin_outline,
+                                onClick = { menuExpanded = false; onPinToggle() },
+                            )
+                            NoteCardAction(
+                                label = if (isFavorite) R.string.note_card_unfavorite else R.string.note_card_favorite,
+                                icon = if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline,
+                                onClick = { menuExpanded = false; onFavoriteToggle() },
+                            )
+                            NoteCardAction(
+                                label = R.string.move_to_folder,
+                                icon = R.drawable.ic_folder,
+                                onClick = { menuExpanded = false; onMoveToFolder() },
+                            )
+                            NoteCardAction(
+                                label = R.string.note_card_share,
+                                icon = R.drawable.ic_share,
+                                onClick = {
+                                    menuExpanded = false
+                                    val title = note.title.ifBlank { context.getString(R.string.untitled_note) }
+                                    val body = NoteContentCodec.toPlainText(note.content)
+                                    val text = if (body.isBlank()) title else "$title\n\n$body"
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, title)
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_note)))
+                                },
+                            )
+                            HorizontalDivider(color = colors.outline)
+                            NoteCardAction(
+                                label = R.string.delete,
+                                icon = R.drawable.ic_delete,
+                                destructive = true,
+                                onClick = { menuExpanded = false; onDelete() },
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -701,7 +793,7 @@ fun NoteCard(
                             start = if (isGrid) 14.dp else 16.dp,
                             end = if (isGrid) 14.dp else 16.dp,
                             top = 14.dp,
-                            bottom = 14.dp,
+                            bottom = if (wideFooter) 0.dp else 14.dp,
                         ),
                 ) {
                     Box(
@@ -751,45 +843,7 @@ fun NoteCard(
                         Spacer(Modifier.height(16.dp))
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = formatNoteTimestamp(note.updatedAt),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 11.sp,
-                            ),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_description),
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        if (note.hasInk) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_edit),
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                        if (note.hasImage) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_image),
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
+                    if (!wideFooter) footer()
                 }
 
                 if (showPreviewPane) {
@@ -802,18 +856,59 @@ fun NoteCard(
                     )
                 }
             }
+
+            // Keep the grid timestamp and actions below the preview, across the full card.
+            if (wideFooter) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
+                    footer()
+                }
+            }
         }
     }
+}
 
-    if (confirmDelete) {
-        DeleteNoteDialog(
-            onConfirm = {
-                confirmDelete = false
-                onDelete()
-            },
-            onDismiss = { confirmDelete = false },
-        )
+@Composable
+private fun NoteCardAction(
+    @StringRes label: Int,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val color = if (destructive) colors.error else colors.onSurface
+    DropdownMenuItem(
+        text = { Text(stringResource(label), color = color) },
+        leadingIcon = {
+            Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        },
+        onClick = onClick,
+    )
+}
+
+/** The route owns this host, so deleting a card cannot cancel its Undo snackbar. */
+@Composable
+fun rememberNoteDeletionSnackbar(
+    deletedNotes: Flow<String>,
+    onUndo: (String) -> Unit,
+): SnackbarHostState {
+    val host = remember { SnackbarHostState() }
+    val latestOnUndo by rememberUpdatedState(onUndo)
+    val message = stringResource(R.string.note_moved_to_trash)
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(deletedNotes, host, message, undo) {
+        deletedNotes.collect { noteId ->
+            if (host.showSnackbar(
+                    message = message,
+                    actionLabel = undo,
+                    duration = SnackbarDuration.Long,
+                    withDismissAction = true,
+                ) == SnackbarResult.ActionPerformed
+            ) {
+                latestOnUndo(noteId)
+            }
+        }
     }
+    return host
 }
 
 @Composable

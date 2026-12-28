@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import com.example.autograph_fe.data.sample.SampleFolders
 import com.example.autograph_fe.data.sample.SampleNotes
 import com.example.autograph_fe.ui.screens.library.FolderEditorSheet
 import com.example.autograph_fe.ui.screens.library.LibraryTabContent
+import com.example.autograph_fe.ui.screens.library.MoveToFolderSheet
 import com.example.autograph_fe.ui.screens.settings.SettingsRoute
 import com.example.autograph_fe.ui.theme.AutographTheme
 
@@ -73,13 +76,17 @@ fun HomeScreen(
     onRegister: () -> Unit = {},
     onGoogleSignIn: (isNewUser: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onMoveNoteToFolder: (String, String?) -> Unit = { _, _ -> },
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     var showNewFolderSheet by remember { mutableStateOf(false) }
+    var noteToMove by remember { mutableStateOf<Note?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         bottomBar = {
             NoteBottomNavBar(
                 activeNavigation = state.activeNavigation,
@@ -108,6 +115,7 @@ fun HomeScreen(
                     onPinToggle = onPinToggle,
                     onFavoriteToggle = onFavoriteToggle,
                     onDeleteNote = onDeleteNote,
+                    onMoveToFolder = { noteToMove = it },
                 )
 
                 HomeNavigation.Search -> SearchNavigationContent(
@@ -151,6 +159,15 @@ fun HomeScreen(
         }
     }
 
+    noteToMove?.let { note ->
+        MoveToFolderSheet(
+            folders = state.folders,
+            currentFolderId = note.folderId,
+            onSelectFolder = { folderId -> onMoveNoteToFolder(note.id, folderId) },
+            onDismiss = { noteToMove = null },
+        )
+    }
+
     if (showNewFolderSheet) {
         FolderEditorSheet(
             initialFolder = null,
@@ -173,6 +190,7 @@ private fun NotesHomeNavigationContent(
     onPinToggle: (Note) -> Unit,
     onFavoriteToggle: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onMoveToFolder: (Note) -> Unit,
 ) {
     val isGrid = state.view == NotesView.Grid
 
@@ -244,6 +262,7 @@ private fun NotesHomeNavigationContent(
                         onPinToggle = onPinToggle,
                         onFavoriteToggle = onFavoriteToggle,
                         onDeleteNote = onDeleteNote,
+                        onMoveToFolder = onMoveToFolder,
                     )
                 }
             }
@@ -264,12 +283,13 @@ private fun NotesHomeNavigationContent(
                     }
                     noteItems(
                         notes = state.pinnedNotes,
-                        isGrid = isGrid,
+                        isGrid = false,
                         sectionPrefix = "pinned",
                         onOpenNote = onOpenNote,
                         onPinToggle = onPinToggle,
                         onFavoriteToggle = onFavoriteToggle,
                         onDeleteNote = onDeleteNote,
+                        onMoveToFolder = onMoveToFolder,
                     )
                 }
 
@@ -292,6 +312,7 @@ private fun NotesHomeNavigationContent(
                         onPinToggle = onPinToggle,
                         onFavoriteToggle = onFavoriteToggle,
                         onDeleteNote = onDeleteNote,
+                        onMoveToFolder = onMoveToFolder,
                     )
                 }
             }
@@ -410,6 +431,7 @@ private fun LazyListScope.noteItems(
     onPinToggle: (Note) -> Unit,
     onFavoriteToggle: (Note) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onMoveToFolder: (Note) -> Unit,
 ) {
     if (isGrid) {
         val rows = notes.chunked(2)
@@ -432,6 +454,7 @@ private fun LazyListScope.noteItems(
                         onPinToggle = { onPinToggle(note) },
                         onFavoriteToggle = { onFavoriteToggle(note) },
                         onDelete = { onDeleteNote(note.id) },
+                        onMoveToFolder = { onMoveToFolder(note) },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -454,6 +477,7 @@ private fun LazyListScope.noteItems(
                 onPinToggle = { onPinToggle(note) },
                 onFavoriteToggle = { onFavoriteToggle(note) },
                 onDelete = { onDeleteNote(note.id) },
+                onMoveToFolder = { onMoveToFolder(note) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -475,7 +499,7 @@ private fun HomeScreenListPreview() {
                 view = NotesView.List,
                 headerDate = "MONDAY, MAY 26",
                 pinnedNotes = sampleWithPin.filter { it.pinnedAt != null },
-                recentNotes = sampleWithPin,
+                recentNotes = sampleWithPin.filter { it.pinnedAt == null },
                 folders = SampleFolders.all,
                 profile = UserProfile("Guest", ""),
             ),
@@ -516,7 +540,7 @@ private fun HomeScreenGridPreview() {
                 isLoading = false,
                 headerDate = "MONDAY, MAY 26",
                 pinnedNotes = sampleWithInk.filter { it.pinnedAt != null },
-                recentNotes = sampleWithInk,
+                recentNotes = sampleWithInk.filter { it.pinnedAt == null },
                 folders = SampleFolders.all,
                 profile = UserProfile("Guest", ""),
             ),
