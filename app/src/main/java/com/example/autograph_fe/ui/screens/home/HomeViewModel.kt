@@ -165,10 +165,27 @@ class HomeViewModel(
             }
         }
 
+        viewModelScope.launch {
+            notes.observeDeletedCount().collect { count ->
+                _state.update { it.copy(trashCount = count) }
+            }
+        }
+
     }
 
     fun selectNavigation(navigation: HomeNavigation) {
         _state.update { it.copy(activeNavigation = navigation) }
+        if (navigation == HomeNavigation.Library) {
+            purgeExpiredTrash()
+        }
+    }
+
+    private fun purgeExpiredTrash() {
+        viewModelScope.launch {
+            val profile = _state.value.profile
+            val isGuest = profile == null || profile.email.isBlank()
+            notes.purgeExpired(isGuest)
+        }
     }
 
     /** Tapping the Search bar on Notes jumps directly to Search and focuses the input. */

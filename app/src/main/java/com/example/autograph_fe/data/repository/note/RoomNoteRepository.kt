@@ -39,6 +39,12 @@ class RoomNoteRepository(
     override fun search(query: String): Flow<List<Note>> =
         dao.search(query).mapNotes()
 
+    override fun observeDeleted(): Flow<List<Note>> =
+        dao.observeDeleted(cutoff = now() - TRASH_RETENTION_MS).mapNotes()
+
+    override fun observeDeletedCount(): Flow<Int> =
+        dao.observeDeletedCount(cutoff = now() - TRASH_RETENTION_MS)
+
     override suspend fun getNote(id: String): Note? =
         dao.getById(id)?.toNote()
 
@@ -98,6 +104,47 @@ class RoomNoteRepository(
     override suspend fun delete(id: String) {
         dao.softDelete(id, now())
         onChanged()
+    }
+
+    override suspend fun restore(id: String) {
+        if (dao.restore(id, now()) > 0) {
+            onChanged()
+        }
+    }
+
+    override suspend fun deleteForever(id: String, isGuest: Boolean): DeleteForeverResult {
+        if (isGuest) {
+            return if (dao.deleteForever(id) > 0) DeleteForeverResult.Deleted else DeleteForeverResult.NotFound
+        }
+        if (dao.deleteForeverIfSynced(id) > 0) return DeleteForeverResult.Deleted
+        val existing = dao.getForSync(id)
+        return if (existing != null && existing.deletedAt != null && existing.pendingSync) {
+            onChanged()
+            DeleteForeverResult.SyncingFirst
+        } else {
+            DeleteForeverResult.NotFound
+        }
+    }
+
+    override suspend fun emptyDeleted(isGuest: Boolean): EmptyTrashResult {
+        if (isGuest) {
+            return EmptyTrashResult(deletedCount = dao.emptyDeleted(), pendingCount = 0)
+        }
+        val deleted = dao.emptyDeletedIfSynced()
+        val pending = dao.countPendingDeleted()
+        if (pending > 0) onChanged()
+        return EmptyTrashResult(deletedCount = deleted, pendingCount = pending)
+    }
+
+    override suspend fun purgeExpired(isGuest: Boolean): EmptyTrashResult {
+        val cutoff = now() - TRASH_RETENTION_MS
+        if (isGuest) {
+            return EmptyTrashResult(deletedCount = dao.purgeExpired(cutoff), pendingCount = 0)
+        }
+        val deleted = dao.purgeExpiredIfSynced(cutoff)
+        val pending = dao.countPendingExpired(cutoff)
+        if (pending > 0) onChanged()
+        return EmptyTrashResult(deletedCount = deleted, pendingCount = pending)
     }
 
     private fun Flow<List<NoteEntity>>.mapNotes(): Flow<List<Note>> =

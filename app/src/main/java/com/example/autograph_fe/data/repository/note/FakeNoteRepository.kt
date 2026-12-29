@@ -14,25 +14,26 @@ import java.util.UUID
 class FakeNoteRepository(
     seed: List<Note>,
     private val now: () -> Long = System::currentTimeMillis,
+    private val pendingSyncIds: MutableSet<String> = mutableSetOf(),
+    private val isFolderAlive: (String) -> Boolean = { true },
 ) : NoteRepository {
 
-    // Deleted notes are removed from the map, so they leave every flow
     private val notes = MutableStateFlow(seed.associateBy { it.id })
 
     override fun observeNote(id: String): Flow<Note?> =
-        notes.map { it[id] }.distinctUntilChanged()
+        notes.map { it[id]?.takeIf { note -> note.deletedAt == null } }.distinctUntilChanged()
 
     override fun observePinned(): Flow<List<Note>> =
-        observeWhere { all -> all.filter { it.pinnedAt != null }.sortedByDescending { it.pinnedAt } }
+        observeLiveWhere { all -> all.filter { it.pinnedAt != null }.sortedByDescending { it.pinnedAt } }
 
     override fun observeRecent(limit: Int): Flow<List<Note>> =
-        observeWhere { all -> all.byUpdatedDesc().take(limit) }
+        observeLiveWhere { all -> all.byUpdatedDesc().take(limit) }
 
     override fun observeFiltered(
         favoritesOnly: Boolean,
         withInkOnly: Boolean,
         withImagesOnly: Boolean,
-    ): Flow<List<Note>> = observeWhere { all ->
+    ): Flow<List<Note>> = observeLiveWhere { all ->
         all.filter { note ->
             (!favoritesOnly || note.isFavorite) &&
                 (!withInkOnly || note.hasInk) &&
@@ -41,16 +42,24 @@ class FakeNoteRepository(
     }
 
     override fun observeInFolder(folderId: String): Flow<List<Note>> =
-        observeWhere { all -> all.filter { it.folderId == folderId }.byUpdatedDesc() }
+        observeLiveWhere { all -> all.filter { it.folderId == folderId }.byUpdatedDesc() }
 
-    // Like SQLite's LIKE: case-insensitive, blank query matches everything
-    override fun search(query: String): Flow<List<Note>> = observeWhere { all ->
+    override fun search(query: String): Flow<List<Note>> = observeLiveWhere { all ->
         all.filter {
             it.title.contains(query, ignoreCase = true) || it.plainText.contains(query, ignoreCase = true)
         }.byUpdatedDesc()
     }
 
-    override suspend fun getNote(id: String): Note? = notes.value[id]
+    override fun observeDeleted(): Flow<List<Note>> = notes.map { all ->
+        val cutoff = now() - TRASH_RETENTION_MS
+        all.values
+            .filter { note -> note.deletedAt != null && note.deletedAt > cutoff }
+            .sortedByDescending { it.deletedAt }
+    }.distinctUntilChanged()
+
+    override fun observeDeletedCount(): Flow<Int> = observeDeleted().map { it.size }.distinctUntilChanged()
+
+    override suspend fun getNote(id: String): Note? = notes.value[id]?.takeIf { it.deletedAt == null }
 
     override suspend fun createNote(folderId: String?): String {
         val id = UUID.randomUUID().toString()
@@ -69,45 +78,125 @@ class FakeNoteRepository(
             updatedAt = time,
         )
         notes.update { it + (id to note) }
+        pendingSyncIds.add(id)
         return id
     }
 
     override suspend fun saveNote(id: String, title: String, content: NoteContent) {
-        edit(id) {
+        editLive(id) {
             it.copy(
                 title = title,
                 content = content,
                 plainText = NoteContentCodec.toPlainText(content),
                 hasImage = NoteContentCodec.hasImage(content),
-                updatedAt = now(),
+                updatedAt = maxOf(now(), it.updatedAt + 1),
             )
         }
     }
 
     override suspend fun setPinned(id: String, pinned: Boolean) {
         val time = now()
-        edit(id) { it.copy(pinnedAt = if (pinned) time else null, updatedAt = time) }
+        editLive(id) { it.copy(pinnedAt = if (pinned) time else null, updatedAt = maxOf(time, it.updatedAt + 1)) }
     }
 
     override suspend fun setFavorite(id: String, favorite: Boolean) {
-        edit(id) { it.copy(isFavorite = favorite, updatedAt = now()) }
+        val time = now()
+        editLive(id) { it.copy(isFavorite = favorite, updatedAt = maxOf(time, it.updatedAt + 1)) }
     }
 
     override suspend fun moveToFolder(id: String, folderId: String?) {
-        edit(id) { it.copy(folderId = folderId, updatedAt = now()) }
+        val time = now()
+        editLive(id) { it.copy(folderId = folderId, updatedAt = maxOf(time, it.updatedAt + 1)) }
     }
 
     override suspend fun delete(id: String) {
-        notes.update { it - id }
-    }
-
-    private fun observeWhere(select: (Collection<Note>) -> List<Note>): Flow<List<Note>> =
-        notes.map { select(it.values) }.distinctUntilChanged()
-
-    /** Changes a note that exists; does nothing otherwise (like an UPDATE matching 0 rows). */
-    private fun edit(id: String, change: (Note) -> Note) {
+        val time = now()
         notes.update { all ->
             val note = all[id] ?: return@update all
+            pendingSyncIds.add(id)
+            all + (id to note.copy(deletedAt = time, updatedAt = maxOf(time, note.updatedAt + 1)))
+        }
+    }
+
+    override suspend fun restore(id: String) {
+        val time = now()
+        notes.update { all ->
+            val note = all[id] ?: return@update all
+            if (note.deletedAt == null) return@update all
+            val keptFolder = note.folderId?.takeIf(isFolderAlive)
+            pendingSyncIds.add(id)
+            all + (id to note.copy(
+                deletedAt = null,
+                folderId = keptFolder,
+                updatedAt = maxOf(time, note.updatedAt + 1),
+            ))
+        }
+    }
+
+    override suspend fun deleteForever(id: String, isGuest: Boolean): DeleteForeverResult {
+        val note = notes.value[id]
+        if (note == null || note.deletedAt == null) return DeleteForeverResult.NotFound
+        if (!isGuest && id in pendingSyncIds) return DeleteForeverResult.SyncingFirst
+        notes.update { it - id }
+        pendingSyncIds.remove(id)
+        return DeleteForeverResult.Deleted
+    }
+
+    override suspend fun emptyDeleted(isGuest: Boolean): EmptyTrashResult {
+        var deleted = 0
+        var pending = 0
+        notes.update { all ->
+            val remaining = LinkedHashMap<String, Note>()
+            for ((id, note) in all) {
+                if (note.deletedAt != null) {
+                    if (isGuest || id !in pendingSyncIds) {
+                        deleted++
+                        pendingSyncIds.remove(id)
+                    } else {
+                        pending++
+                        remaining[id] = note
+                    }
+                } else {
+                    remaining[id] = note
+                }
+            }
+            remaining
+        }
+        return EmptyTrashResult(deletedCount = deleted, pendingCount = pending)
+    }
+
+    override suspend fun purgeExpired(isGuest: Boolean): EmptyTrashResult {
+        val cutoff = now() - TRASH_RETENTION_MS
+        var deleted = 0
+        var pending = 0
+        notes.update { all ->
+            val remaining = LinkedHashMap<String, Note>()
+            for ((id, note) in all) {
+                if (note.deletedAt != null && note.deletedAt <= cutoff) {
+                    if (isGuest || id !in pendingSyncIds) {
+                        deleted++
+                        pendingSyncIds.remove(id)
+                    } else {
+                        pending++
+                        remaining[id] = note
+                    }
+                } else {
+                    remaining[id] = note
+                }
+            }
+            remaining
+        }
+        return EmptyTrashResult(deletedCount = deleted, pendingCount = pending)
+    }
+
+    private fun observeLiveWhere(select: (Collection<Note>) -> List<Note>): Flow<List<Note>> =
+        notes.map { all -> select(all.values.filter { it.deletedAt == null }) }.distinctUntilChanged()
+
+    private fun editLive(id: String, change: (Note) -> Note) {
+        notes.update { all ->
+            val note = all[id] ?: return@update all
+            if (note.deletedAt != null) return@update all
+            pendingSyncIds.add(id)
             all + (id to change(note))
         }
     }
