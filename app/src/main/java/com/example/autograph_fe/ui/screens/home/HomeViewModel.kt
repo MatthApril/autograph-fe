@@ -15,6 +15,8 @@ import com.example.autograph_fe.data.repository.profile.ProfileRepository
 import com.example.autograph_fe.ui.util.formatHeaderDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,15 +62,20 @@ class HomeViewModel(
     private val searchFilter = MutableStateFlow(SearchFilter.All)
 
     private var creating = false
+    private val deletedNoteEvents = Channel<String>(Channel.BUFFERED)
+    val deletedNotes = deletedNoteEvents.receiveAsFlow()
 
     init {
         viewModelScope.launch {
             val noteLists = combine(
-                notes.observePinned(),
-                showAllRecent.flatMapLatest { showAll ->
-                    notes.observeRecent(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
-                },
-            ) { pinned: List<Note>, recent: List<Note> -> pinned to recent }
+                notes.observeFiltered(favoritesOnly = false, withInkOnly = false, withImagesOnly = false),
+                showAllRecent,
+            ) { all, showAll ->
+                val pinned = all.filter { it.pinnedAt != null }.sortedByDescending { it.pinnedAt }
+                val recent = all.filter { it.pinnedAt == null }
+                    .take(if (showAll) ALL_RECENT_LIMIT else DEFAULT_RECENT_LIMIT)
+                pinned to recent
+            }
             val accountState = combine(
                 profileRepo.profile,
                 lastSync,
@@ -252,7 +259,19 @@ class HomeViewModel(
     }
 
     fun deleteNote(noteId: String) {
-        viewModelScope.launch { notes.delete(noteId) }
+        viewModelScope.launch {
+            if (notes.getNote(noteId) == null) return@launch
+            notes.delete(noteId)
+            deletedNoteEvents.send(noteId)
+        }
+    }
+
+    fun restoreNote(noteId: String) {
+        viewModelScope.launch { notes.restore(noteId) }
+    }
+
+    fun moveNoteToFolder(noteId: String, folderId: String?) {
+        viewModelScope.launch { notes.moveToFolder(noteId, folderId) }
     }
 
     fun createNote(folderId: String? = null, onCreated: (String) -> Unit) {

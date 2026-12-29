@@ -24,6 +24,8 @@ fun HomeRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    val deletionSnackbar = rememberNoteDeletionSnackbar(viewModel.deletedNotes, viewModel::restoreNote)
+
     HomeScreen(
         state = state,
         darkThemeMode = darkThemeMode,
@@ -43,6 +45,8 @@ fun HomeRoute(
         onPinToggle = viewModel::togglePin,
         onFavoriteToggle = viewModel::toggleFavorite,
         onDeleteNote = viewModel::deleteNote,
+        onMoveNoteToFolder = viewModel::moveNoteToFolder,
+        snackbarHostState = deletionSnackbar,
         onOpenFolder = onOpenFolder,
         onOpenTrash = onOpenTrash,
         onCreateFolder = viewModel::createFolder,

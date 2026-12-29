@@ -243,6 +243,11 @@
     <string name="about_licenses_subtitle">Libraries, fonts, and technologies used in Autograph.</string>
 
     <!-- Actions and Editor -->
+    <string name="note_card_actions">Note actions</string>
+    <string name="note_card_favorite">Favorite</string>
+    <string name="note_card_unfavorite">Unfavorite</string>
+    <string name="note_card_share">Share</string>
+    <string name="note_moved_to_trash">Moved to Recently deleted</string>
     <string name="pin_note">Pin</string>
     <string name="unpin_note">Unpin</string>
     <string name="add_favorite">Add to favorites</string>
