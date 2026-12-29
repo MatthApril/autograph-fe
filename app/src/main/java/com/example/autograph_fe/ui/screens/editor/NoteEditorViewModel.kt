@@ -15,6 +15,7 @@ import com.example.autograph_fe.data.preferences.UserPreferences
 import com.example.autograph_fe.data.repository.folder.FolderRepository
 import com.example.autograph_fe.data.repository.ink.InkRepository
 import com.example.autograph_fe.data.repository.note.NoteRepository
+import com.example.autograph_fe.speech.DictationController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +49,8 @@ class NoteEditorViewModel(
     private val ink: InkRepository,          // NEW in C
     private val prefs: UserPreferences,      // NEW in C
     appContext: Context,
+    private val ensureDictationReady: suspend ((String) -> Unit) -> String?,
+    private val isDictationModelInstalled: () -> Boolean,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EditorUiState())
@@ -64,6 +67,19 @@ class NoteEditorViewModel(
     private var dirty = false       // true = changes that are not saved yet
     private var deleted = false
     private var leaving = false
+    private val dictation = DictationController(
+        context = appContext,
+        scope = viewModelScope,
+        modelReady = ensureDictationReady,
+        onText = { text ->
+            _state.update { it.copy(dictationText = text, dictationStatus = "") }
+            onEvent(EditorEvent.DictationText(text))
+        },
+        onBusyChanged = { busy -> _state.update { it.copy(isDictating = busy) } },
+        onTranscribingChanged = { busy -> _state.update { it.copy(isTranscribing = busy) } },
+        onStatus = { status -> _state.update { it.copy(dictationStatus = status) } },
+        onError = { message -> _state.update { it.copy(dictationError = message) } },
+    )
 
     // ---- NEW in C ----
     private var savedStrokes: List<InkStroke> = emptyList()   // what Room says
@@ -196,10 +212,19 @@ class NoteEditorViewModel(
             EditorEvent.Undo -> undo()
             EditorEvent.Redo -> redo()
             EditorEvent.ToggleListen -> toggleListen()
+            EditorEvent.ToggleDictation -> toggleDictation()
+            is EditorEvent.DictationText -> insertDictationText(event.text)
+            EditorEvent.DismissDictationError -> _state.update { it.copy(dictationError = null) }
+            EditorEvent.ConfirmDictationInstall -> {
+                _state.update { it.copy(showDictationInstallPrompt = false) }
+                dictation.start()
+            }
+            EditorEvent.DismissDictationInstall -> _state.update { it.copy(showDictationInstallPrompt = false) }
         }
     }
 
     private fun onBlockChanged(id: String, value: TextFieldValue) {
+        if (_state.value.isDictating) return
         val old = _state.value.blocks.firstOrNull { it.id == id } ?: return
         if (old.value.text != value.text) pushTextUndo()
         val result = applyTextChange(_state.value.blocks, id, value)
@@ -398,6 +423,10 @@ class NoteEditorViewModel(
         viewModelScope.launch { saveNow() }
     }
 
+    fun stopDictation() {
+        dictation.stop()
+    }
+
     fun deleteNote(leave: () -> Unit) {
         if (leaving) return
         leaving = true
@@ -412,7 +441,16 @@ class NoteEditorViewModel(
         fun factory(noteId: String) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as AutographApp
-                NoteEditorViewModel(noteId, app.noteRepository, app.folderRepository, app.inkRepository, app.userPreferences, app)
+                NoteEditorViewModel(
+                    noteId,
+                    app.noteRepository,
+                    app.folderRepository,
+                    app.inkRepository,
+                    app.userPreferences,
+                    app,
+                    app::ensureDictationReady,
+                    app::isDictationModelInstalled,
+                )
             }
         }
     }
@@ -430,7 +468,35 @@ class NoteEditorViewModel(
         reader.speak(pieces)
     }
 
+    private fun toggleDictation() {
+        if (_state.value.isDictating) dictation.stop()
+        else if (!isDictationModelInstalled()) {
+            _state.update { it.copy(showDictationInstallPrompt = true) }
+        }
+        else {
+            _state.update { it.copy(dictationText = "", dictationStatus = "", dictationError = null) }
+            dictation.start()
+        }
+    }
+
+    private fun insertDictationText(text: String) {
+        if (text.isBlank() || deleted) return
+        val id = _state.value.focusedBlockId ?: _state.value.blocks.lastOrNull { it.type.hasText }?.id ?: return
+        val block = _state.value.blocks.firstOrNull { it.id == id } ?: return
+        val cursor = block.value.selection.end.coerceIn(0, block.value.text.length)
+        val spoken = text.trim()
+        val separator = if (cursor > 0 && !block.value.text[cursor - 1].isWhitespace()) " " else ""
+        val updated = block.value.copy(
+            text = block.value.text.substring(0, cursor) + separator + spoken + block.value.text.substring(cursor),
+            selection = androidx.compose.ui.text.TextRange(cursor + separator.length + spoken.length),
+        )
+        pushTextUndo()
+        _state.update { it.copy(blocks = it.blocks.map { b -> if (b.id == id) b.copy(value = updated) else b }) }
+        requestSave()
+    }
+
     override fun onCleared() {
+        dictation.stop()
         reader.shutdown()   // leaving the note stops the voice
     }
 }

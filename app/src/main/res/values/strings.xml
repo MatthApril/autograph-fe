@@ -222,4 +222,16 @@
     <string name="editor_hint_type">Type, or switch to Draw to sketch anywhere</string>
     <string name="editor_hint_draw">Draw with one finger\nScroll or pinch with two.</string>
     <string name="listen_stop">Stop</string>
+    <string name="dictation_install_title">Install Dictation Model</string>
+    <string name="dictation_install_message">Dictation requires a one-time download of approximately %1$d MB. After it is installed, Dictation can work offline.</string>
+    <string name="dictation_install_button">Download and continue</string>
+    <string name="dictation_install_cancel">Not now</string>
+    <string name="dictation_listening_title">Listening</string>
+    <string name="dictation_listening_message">Speak your note. Audio is processed locally every 5 seconds.</string>
+    <string name="dictation_transcribing_title">Transcribing…</string>
+    <string name="dictation_stop">Stop</string>
+    <string name="dictation_error_title">Dictation failed</string>
+    <string name="dictation_downloading_model">Downloading speech-to-text model…</string>
+    <string name="dictation_downloading_model_progress">Downloading speech-to-text model… %1$d%%</string>
+    <string name="dictation_loading_model">Loading speech-to-text model…</string>
 </resources>

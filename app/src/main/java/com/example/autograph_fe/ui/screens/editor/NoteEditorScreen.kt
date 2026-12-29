@@ -1,7 +1,11 @@
 package com.example.autograph_fe.ui.screens.editor
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +52,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,6 +68,7 @@ import com.example.autograph_fe.ui.screens.editor.ink.ModeToggle
 import com.example.autograph_fe.ui.screens.editor.ink.PenSettingsSheet
 import com.example.autograph_fe.ui.screens.editor.ink.inkInput
 import com.example.autograph_fe.ui.screens.library.MoveToFolderSheet
+import com.example.autograph_fe.ui.components.AutographDialog
 import com.example.autograph_fe.ui.theme.AutographTheme
 import kotlinx.coroutines.launch
 
@@ -73,6 +79,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val scroll = rememberScrollState()
     val focusManager = LocalFocusManager.current
     val drawing = state.mode == EditorMode.Draw
+    val dictationLocked = state.isDictating
 
     // ---- NEW in C ----
     val live = remember { LiveStroke() }
@@ -84,6 +91,15 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onEvent(EditorEvent.ToggleDictation)
+        else scope.launch { snackbarHostState.showSnackbar("Izin mikrofon diperlukan untuk Dictation") }
+    }
+    val onMicClick = {
+        if (state.isDictating || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            onEvent(EditorEvent.ToggleDictation)
+        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
     var showTypeHint by remember { mutableStateOf(true) }
     var showDrawHint by remember { mutableStateOf(true) }
     var showInsertSheet by remember { mutableStateOf(false) }
@@ -193,16 +209,17 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
         bottomBar = {
             Column(Modifier.background(colors.surface).navigationBarsPadding().imePadding()) {
                 if (drawing) {
-                    DrawToolbar(tool = state.tool, onSelect = { onEvent(EditorEvent.SelectTool(it)) })
+                    DrawToolbar(tool = state.tool, onSelect = { onEvent(EditorEvent.SelectTool(it)) }, enabled = !dictationLocked)
                 } else {
                     TypeToolbar(
                         focused = state.blocks.firstOrNull { it.id == state.focusedBlockId },
                         onEvent = onEvent,
                         onOpenInsert = { showInsertSheet = true },
-                        onMicClick = { comingSoon("Dictation") },
+                        onMicClick = onMicClick,
+                        enabled = !dictationLocked,
                     )
                 }
-                ModeToggle(mode = state.mode, onChange = { onEvent(EditorEvent.SetMode(it)) })
+                ModeToggle(mode = state.mode, onChange = { onEvent(EditorEvent.SetMode(it)) }, enabled = !dictationLocked)
             }
         },
     ) { padding ->
@@ -228,7 +245,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                     )
                     .onSizeChanged { pageWidthPx = it.width.toFloat() }
                     .inkInput(
-                        enabled = drawing && state.tool != InkTool.Hand,
+                        enabled = drawing && !dictationLocked && state.tool != InkTool.Hand,
                         tool = state.tool,
                         scroll = scroll,
                         live = live,
@@ -263,7 +280,7 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
                             }
                         },
                 ) {
-                    EditorPage(state = state, readOnly = drawing, onEvent = onEvent)
+                    EditorPage(state = state, readOnly = drawing || dictationLocked, onEvent = onEvent)
                     InkCanvas(
                         strokes = state.strokes,
                         live = live,
@@ -320,6 +337,43 @@ fun NoteEditorScreen(state: EditorUiState, onEvent: (EditorEvent) -> Unit) {
             currentFolderId = state.folderId,
             onSelectFolder = { folderId -> onEvent(EditorEvent.MoveToFolder(folderId)) },
             onDismiss = { showMoveFolderSheet = false },
+        )
+    }
+
+    if (state.isDictating) {
+        AutographDialog(
+            title = stringResource(if (state.isTranscribing) R.string.dictation_transcribing_title else R.string.dictation_listening_title),
+            message = state.dictationStatus.ifBlank {
+                state.dictationText.ifBlank { stringResource(R.string.dictation_listening_message) }
+            },
+            primaryText = stringResource(R.string.dictation_stop),
+            onPrimaryClick = { onEvent(EditorEvent.ToggleDictation) },
+            onDismissRequest = { },
+            iconRes = R.drawable.ic_mic,
+        )
+    }
+
+    if (state.showDictationInstallPrompt) {
+        AutographDialog(
+            title = stringResource(R.string.dictation_install_title),
+            message = stringResource(R.string.dictation_install_message, 153),
+            primaryText = stringResource(R.string.dictation_install_button),
+            onPrimaryClick = { onEvent(EditorEvent.ConfirmDictationInstall) },
+            onDismissRequest = { onEvent(EditorEvent.DismissDictationInstall) },
+            secondaryText = stringResource(R.string.dictation_install_cancel),
+            onSecondaryClick = { onEvent(EditorEvent.DismissDictationInstall) },
+            iconRes = R.drawable.ic_mic,
+        )
+    }
+
+    state.dictationError?.let { error ->
+        AutographDialog(
+            title = stringResource(R.string.dictation_error_title),
+            message = error,
+            primaryText = "Tutup",
+            onPrimaryClick = { onEvent(EditorEvent.DismissDictationError) },
+            onDismissRequest = { onEvent(EditorEvent.DismissDictationError) },
+            iconRes = R.drawable.ic_mic,
         )
     }
 

@@ -428,6 +428,7 @@ fun TypeToolbar(
     onEvent: (EditorEvent) -> Unit,
     onOpenInsert: () -> Unit,
     onMicClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = focused?.type
@@ -448,11 +449,11 @@ fun TypeToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             ) {
-                ToolChip("B", selected = active(SpanStyles.BOLD)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.BOLD)) }
-                ToolChip("I", selected = active(SpanStyles.ITALIC)) { onEvent(EditorEvent.ToggleStyle(SpanStyles.ITALIC)) }
+                ToolChip("B", selected = active(SpanStyles.BOLD), enabled = enabled) { onEvent(EditorEvent.ToggleStyle(SpanStyles.BOLD)) }
+                ToolChip("I", selected = active(SpanStyles.ITALIC), enabled = enabled) { onEvent(EditorEvent.ToggleStyle(SpanStyles.ITALIC)) }
                 Spacer(Modifier.width(6.dp))
                 listOf(Palette.INDIGO, Palette.AMBER, Palette.RED, Palette.TEAL, Palette.GREEN).forEach { name ->
-                    ColorDot(color = paletteColor(name), selected = active(SpanStyles.COLOR, name), enabled = true) {
+                    ColorDot(color = paletteColor(name), selected = active(SpanStyles.COLOR, name), enabled = enabled) {
                         onEvent(EditorEvent.ToggleStyle(SpanStyles.COLOR, name))
                     }
                 }
@@ -470,10 +471,10 @@ fun TypeToolbar(
                     "•" to EditorBlockType.Bullet,
                     "❝" to EditorBlockType.Quote,
                 ).forEach { (label, t) ->
-                    ToolChip(label, selected = type == t, enabled = editable) { onEvent(EditorEvent.SetBlockType(t)) }
+                    ToolChip(label, selected = type == t, enabled = editable && enabled) { onEvent(EditorEvent.SetBlockType(t)) }
                 }
-                ToolChip("⇤", selected = false, enabled = type == EditorBlockType.Bullet) { onEvent(EditorEvent.Indent(-1)) }
-                ToolChip("⇥", selected = false, enabled = type == EditorBlockType.Bullet) { onEvent(EditorEvent.Indent(+1)) }
+                ToolChip("⇤", selected = false, enabled = type == EditorBlockType.Bullet && enabled) { onEvent(EditorEvent.Indent(-1)) }
+                ToolChip("⇥", selected = false, enabled = type == EditorBlockType.Bullet && enabled) { onEvent(EditorEvent.Indent(+1)) }
             }
         }
 
@@ -484,7 +485,7 @@ fun TypeToolbar(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.onSurface.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenInsert)
+                .clickable(enabled = enabled, onClick = onOpenInsert)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(

@@ -61,6 +61,12 @@ data class EditorUiState(
     val canListen: Boolean = false,        // the phone has a voice we can use
     val isListening: Boolean = false,
     val speakingBlockId: String? = null,   // the line being read (TITLE_PIECE_ID for the title)
+    val isDictating: Boolean = false,
+    val isTranscribing: Boolean = false,
+    val dictationText: String = "",
+    val dictationStatus: String = "",
+    val dictationError: String? = null,
+    val showDictationInstallPrompt: Boolean = false,
 )
 
 /** Settings of the tool that's selected now (the eraser and hand use the pen's, but never draw). */
@@ -99,4 +105,9 @@ sealed interface EditorEvent {
     data object Undo : EditorEvent
     data object Redo : EditorEvent
     data object ToggleListen : EditorEvent
+    data object ToggleDictation : EditorEvent
+    data class DictationText(val text: String) : EditorEvent
+    data object DismissDictationError : EditorEvent
+    data object ConfirmDictationInstall : EditorEvent
+    data object DismissDictationInstall : EditorEvent
 }

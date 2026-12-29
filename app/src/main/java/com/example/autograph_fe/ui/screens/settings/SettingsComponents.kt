@@ -122,7 +122,7 @@ fun SettingsContent(
         AlertDialog(
             onDismissRequest = onDismissLogoutError,
             title = { Text("Could not log out") },
-            text = { Text("Your latest changes could not be synced. Please try again while online.") },
+            text = { Text("Your latest changes could not be synced. Please try again while online. $logoutError") },
             confirmButton = { TextButton(onClick = onDismissLogoutError) { Text("OK") } },
         )
     }

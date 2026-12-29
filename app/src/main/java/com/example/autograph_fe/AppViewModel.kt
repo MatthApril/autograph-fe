@@ -1,5 +1,9 @@
 package com.example.autograph_fe
 
+import android.util.Log
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -47,12 +51,30 @@ class AppViewModel(
         viewModelScope.launch {
             authRepository.restoreSession()
                 .onSuccess { _sessionState.value = SessionState.AUTHENTICATED }
-                .onFailure {
-                    tokenManager.clear()
-                    val profile = userPreferences.profile.first()
-                    _sessionState.value = if (
-                        profile?.name.equals("Guest", ignoreCase = true) && profile?.email.isNullOrBlank()
-                    ) SessionState.GUEST else SessionState.SIGNED_OUT
+                .onFailure { error ->
+                    if (!app.hasInternetConnection()) {
+                        // A refresh failure while offline is not proof that the session is invalid.
+                        // Keep the local session and allow the user to continue using local data.
+                        Log.w(
+                            "AutographAuth",
+                            "restoreSession failed while offline; keeping local session: " +
+                                "${error::class.simpleName}: ${error.message}",
+                        )
+                        _sessionState.value = SessionState.AUTHENTICATED
+                    } else {
+                        // The device is online, so a failed refresh means the refresh token is
+                        // rejected or the session is otherwise no longer valid.
+                        Log.w(
+                            "AutographAuth",
+                            "restoreSession failed while online; clearing session: " +
+                                "${error::class.simpleName}: ${error.message}",
+                        )
+                        tokenManager.clear()
+                        val profile = userPreferences.profile.first()
+                        _sessionState.value = if (
+                            profile?.name.equals("Guest", ignoreCase = true) && profile?.email.isNullOrBlank()
+                        ) SessionState.GUEST else SessionState.SIGNED_OUT
+                    }
                 }
         }
     }
@@ -80,6 +102,7 @@ class AppViewModel(
             _isLoggingOut.value = true
             _logoutError.value = null
             try {
+                Log.d("AutographAuth", "logout started; refreshTokenPresent=${tokenManager.getRefreshToken() != null}")
                 SyncScheduler.cancel(app)
                 app.sessionMutex.withLock {
                     // Guests are local-only and have nothing to upload.
@@ -87,11 +110,14 @@ class AppViewModel(
                         val hasPendingChanges = withContext(Dispatchers.IO) {
                             app.syncRepository.hasPendingChanges()
                         }
+                        Log.d("AutographAuth", "logout sync required=$hasPendingChanges")
                         if (hasPendingChanges) {
                             val synced = withContext(Dispatchers.IO) { app.syncRepository.sync() }
+                            Log.d("AutographAuth", "logout sync result=$synced")
                             check(synced) { "Some changes were rejected by the server." }
                         }
                     }
+                    Log.d("AutographAuth", "logout clearing local session")
                     tokenManager.clear()
                     withContext(Dispatchers.IO) { database.clearAllTables() }
                     userPreferences.clearAccountData()
@@ -99,6 +125,7 @@ class AppViewModel(
                 }
                 onLoggedOut()
             } catch (e: Exception) {
+                Log.e("AutographAuth", "logout failed: ${e::class.simpleName}: ${e.message}", e)
                 _logoutError.value = e.message ?: "Could not sync your changes. Please try again."
             } finally {
                 _isLoggingOut.value = false
@@ -107,6 +134,14 @@ class AppViewModel(
     }
 
     fun clearLogoutError() { _logoutError.value = null }
+
+    private fun AutographApp.hasInternetConnection(): Boolean {
+        val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
     companion object {
         val Factory = viewModelFactory {
