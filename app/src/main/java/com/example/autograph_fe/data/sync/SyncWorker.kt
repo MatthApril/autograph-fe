@@ -19,7 +19,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 // Verify the current remote account before touching or uploading cached rows.
                 val remote = requireNotNull(app.profileApi.get().data)
                 if (!remote.email.equals(profile.email, ignoreCase = true)) return@withLock Result.failure()
-                app.userPreferences.saveProfile(remote.name.orEmpty(), remote.email, remote.picture)
+                // Some backends do not echo the Google picture URL from /profile.
+                // Do not erase a valid local Google avatar in that case.
+                val currentPhoto = app.userPreferences.profile.first()?.photoUri
+                app.userPreferences.saveProfile(
+                    remote.name.orEmpty(),
+                    remote.email,
+                    remote.picture ?: currentPhoto,
+                )
+                if (!app.userPreferences.initialDataLoaded.first()) {
+                    app.syncRepository.loadInitialData()
+                }
                 if (app.syncRepository.sync()) Result.success()
                 else Result.retry()
             } catch (e: CancellationException) {

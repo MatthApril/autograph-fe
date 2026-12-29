@@ -42,6 +42,7 @@ class UserPreferences(private val context: Context) : RecentSearch {
         val RECENT_SEARCHES_MAX = intPreferencesKey("recent_searches_max")
         val SYNC_CURSOR = stringPreferencesKey("sync_cursor")
         val LAST_SYNC = longPreferencesKey("last_sync")
+        val INITIAL_DATA_LOADED = booleanPreferencesKey("initial_data_loaded")
         val PROFILE_NAME = stringPreferencesKey("profile_name")
         val PROFILE_EMAIL = stringPreferencesKey("profile_email")
         val PROFILE_PHOTO_URI = stringPreferencesKey("profile_photo_uri")
@@ -101,13 +102,13 @@ class UserPreferences(private val context: Context) : RecentSearch {
     val lastSync: Flow<Long?> = context.dataStore.data.map { it[Keys.LAST_SYNC] }
     private val _syncInProgress = MutableStateFlow(false)
     val syncInProgress: Flow<Boolean> = _syncInProgress.asStateFlow()
-    private val _initialDataLoaded = MutableStateFlow(false)
-    val initialDataLoaded: Flow<Boolean> = _initialDataLoaded.asStateFlow()
+    val initialDataLoaded: Flow<Boolean> = context.dataStore.data
+        .map { it[Keys.INITIAL_DATA_LOADED] ?: false }
     suspend fun setSyncInProgress(value: Boolean) {
         _syncInProgress.value = value
     }
     suspend fun setInitialDataLoaded(value: Boolean) {
-        _initialDataLoaded.value = value
+        context.dataStore.edit { it[Keys.INITIAL_DATA_LOADED] = value }
     }
     suspend fun saveSync(cursor: String) {
         context.dataStore.edit {
@@ -117,10 +118,10 @@ class UserPreferences(private val context: Context) : RecentSearch {
     }
 
     suspend fun clearAccountData() {
-        _initialDataLoaded.value = false
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.SYNC_CURSOR)
             prefs.remove(Keys.LAST_SYNC)
+            prefs.remove(Keys.INITIAL_DATA_LOADED)
             prefs.remove(Keys.PROFILE_NAME)
             prefs.remove(Keys.PROFILE_EMAIL)
             prefs.remove(Keys.PROFILE_PHOTO_URI)

@@ -32,7 +32,8 @@ class RemoteProfileRepository(private val context: Context, private val prefs: U
                 }
                 prefs.clearAccountData()
             }
-            prefs.saveProfile(user.name, user.email, user.pictureUrl)
+            val existingPhoto = previous?.photoUri
+            prefs.saveProfile(user.name, user.email, user.pictureUrl ?: existingPhoto)
             // Initial endpoints must finish before Home is allowed to render.
             // Pending Guest rows are preserved and will be pushed by background sync.
             syncRepository.loadInitialData()
@@ -44,7 +45,6 @@ class RemoteProfileRepository(private val context: Context, private val prefs: U
         mutex.withLock {
             val old = requireNotNull(prefs.profile.first()) { "Sign in first." }
             var updated = requireNotNull(api.update(mapOf("name" to name.trim())).data)
-            prefs.saveProfile(updated.name.orEmpty(), updated.email, updated.picture)
             if (photoUri != old.photoUri) {
                 updated = if (photoUri == null) requireNotNull(api.deletePicture().data)
                 else {
@@ -71,8 +71,13 @@ class RemoteProfileRepository(private val context: Context, private val prefs: U
                         bytes.toRequestBody(mime.toMediaType()))
                     requireNotNull(api.picture(part).data)
                 }
-                prefs.saveProfile(updated.name.orEmpty(), updated.email, updated.picture)
             }
+            val finalPhoto = when {
+                photoUri == null -> null
+                photoUri == old.photoUri -> updated.picture ?: old.photoUri
+                else -> updated.picture ?: photoUri
+            }
+            prefs.saveProfile(updated.name.orEmpty(), updated.email, finalPhoto)
         }
     }
     override suspend fun clearProfile() { prefs.clearAccountData() }

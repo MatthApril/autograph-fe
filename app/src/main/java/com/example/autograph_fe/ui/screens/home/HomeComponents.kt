@@ -161,7 +161,8 @@ fun UserAvatar(
         value = if (raw.isNullOrBlank()) null else withContext(Dispatchers.IO) {
             runCatching {
                 val uri = Uri.parse(raw)
-                val bmp: Bitmap = if (uri.scheme == "https") {
+                val bmp: Bitmap = if (uri.scheme.equals("https", ignoreCase = true) ||
+                    uri.scheme.equals("http", ignoreCase = true)) {
                     val connection = java.net.URL(raw).openConnection().apply {
                         connectTimeout = 5000
                         readTimeout = 5000
