@@ -11,6 +11,8 @@ fun HomeRoute(
     onSelectThemeMode: (Boolean?) -> Unit,
     onOpenNote: (String) -> Unit,
     onOpenFolder: (String) -> Unit,
+    onOpenTrash: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onLogOut: () -> Unit,
     isLoggingOut: Boolean = false,
     logoutError: String? = null,
@@ -21,6 +23,8 @@ fun HomeRoute(
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val deletionSnackbar = rememberNoteDeletionSnackbar(viewModel.deletedNotes, viewModel::restoreNote)
 
     HomeScreen(
         state = state,
@@ -41,9 +45,12 @@ fun HomeRoute(
         onPinToggle = viewModel::togglePin,
         onFavoriteToggle = viewModel::toggleFavorite,
         onDeleteNote = viewModel::deleteNote,
+        onMoveNoteToFolder = viewModel::moveNoteToFolder,
+        snackbarHostState = deletionSnackbar,
         onOpenFolder = onOpenFolder,
+        onOpenTrash = onOpenTrash,
         onCreateFolder = viewModel::createFolder,
-        onUpdateProfile = viewModel::updateProfile,
+        onOpenAbout = onOpenAbout,
         onLogOut = onLogOut,
         isLoggingOut = isLoggingOut,
         logoutError = logoutError,

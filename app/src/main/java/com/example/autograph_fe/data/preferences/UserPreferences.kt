@@ -33,11 +33,35 @@ data class PenSettings(val color: Int, val width: Float, val opacity: Float) {
     }
 }
 
+enum class EditorTextSize(val storageKey: String) {
+    Small("small"),
+    Medium("medium"),
+    Large("large");
+
+    companion object {
+        fun fromKey(raw: String?): EditorTextSize =
+            entries.firstOrNull { it.storageKey == raw } ?: Medium
+    }
+}
+
+enum class EditorFont(val storageKey: String) {
+    Inter("inter"),
+    SourceSerif("source_serif");
+
+    companion object {
+        fun fromKey(raw: String?): EditorFont =
+            entries.firstOrNull { it.storageKey == raw } ?: Inter
+    }
+}
+
 class UserPreferences(private val context: Context) : RecentSearch {
 
     private object Keys {
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val EDITOR_TEXT_SIZE = stringPreferencesKey("editor_text_size")
+        val EDITOR_FONT = stringPreferencesKey("editor_font")
+        val RULED_LINES = booleanPreferencesKey("ruled_lines")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val RECENT_SEARCHES_MAX = intPreferencesKey("recent_searches_max")
         val SYNC_CURSOR = stringPreferencesKey("sync_cursor")
@@ -65,6 +89,27 @@ class UserPreferences(private val context: Context) : RecentSearch {
 
     suspend fun clearDarkTheme() {
         context.dataStore.edit { prefs -> prefs.remove(Keys.DARK_THEME) }
+    }
+
+    val editorTextSize: Flow<EditorTextSize> = context.dataStore.data
+        .map { prefs -> EditorTextSize.fromKey(prefs[Keys.EDITOR_TEXT_SIZE]) }
+
+    val editorFont: Flow<EditorFont> = context.dataStore.data
+        .map { prefs -> EditorFont.fromKey(prefs[Keys.EDITOR_FONT]) }
+
+    val ruledLines: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[Keys.RULED_LINES] ?: false }
+
+    suspend fun setEditorTextSize(size: EditorTextSize) {
+        context.dataStore.edit { prefs -> prefs[Keys.EDITOR_TEXT_SIZE] = size.storageKey }
+    }
+
+    suspend fun setEditorFont(font: EditorFont) {
+        context.dataStore.edit { prefs -> prefs[Keys.EDITOR_FONT] = font.storageKey }
+    }
+
+    suspend fun setRuledLines(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.RULED_LINES] = enabled }
     }
 
     // ---------------- Profile (saved on login & editable offline) ----------------

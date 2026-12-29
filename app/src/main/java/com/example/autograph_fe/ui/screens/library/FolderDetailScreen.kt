@@ -31,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,8 +65,11 @@ import com.example.autograph_fe.data.repository.note.NoteRepository
 import com.example.autograph_fe.ui.components.AutographDialog
 import com.example.autograph_fe.ui.screens.home.NoteCard
 import com.example.autograph_fe.ui.screens.home.NotesView
+import com.example.autograph_fe.ui.screens.home.rememberNoteDeletionSnackbar
 import com.example.autograph_fe.ui.screens.home.ViewToggle
 import com.example.autograph_fe.ui.theme.AutographTheme
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +79,7 @@ import kotlinx.coroutines.launch
 data class FolderDetailUiState(
     val folder: Folder? = null,
     val notes: List<Note> = emptyList(),
+    val availableFolders: List<Folder> = emptyList(),
     val view: NotesView = NotesView.Grid,
     val isLoading: Boolean = true,
 )
@@ -88,8 +94,15 @@ class FolderDetailViewModel(
     val state: StateFlow<FolderDetailUiState> = _state.asStateFlow()
 
     private var creating = false
+    private val deletedNoteEvents = Channel<String>(Channel.BUFFERED)
+    val deletedNotes = deletedNoteEvents.receiveAsFlow()
 
     init {
+        viewModelScope.launch {
+            folders.observeFolders().collect { list ->
+                _state.update { it.copy(availableFolders = list) }
+            }
+        }
         viewModelScope.launch {
             folders.observeFolder(folderId).collect { folder ->
                 _state.update { it.copy(folder = folder, isLoading = false) }
@@ -115,7 +128,19 @@ class FolderDetailViewModel(
     }
 
     fun deleteNote(noteId: String) {
-        viewModelScope.launch { notes.delete(noteId) }
+        viewModelScope.launch {
+            if (notes.getNote(noteId) == null) return@launch
+            notes.delete(noteId)
+            deletedNoteEvents.send(noteId)
+        }
+    }
+
+    fun restoreNote(noteId: String) {
+        viewModelScope.launch { notes.restore(noteId) }
+    }
+
+    fun moveNoteToFolder(noteId: String, targetFolderId: String?) {
+        viewModelScope.launch { notes.moveToFolder(noteId, targetFolderId) }
     }
 
     fun createNote(onCreated: (String) -> Unit) {
@@ -164,6 +189,8 @@ fun FolderDetailRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    val deletionSnackbar = rememberNoteDeletionSnackbar(viewModel.deletedNotes, viewModel::restoreNote)
+
     FolderDetailScreen(
         state = state,
         onBack = onBack,
@@ -173,6 +200,8 @@ fun FolderDetailRoute(
         onPinToggle = viewModel::togglePin,
         onFavoriteToggle = viewModel::toggleFavorite,
         onDeleteNote = viewModel::deleteNote,
+        onMoveNoteToFolder = viewModel::moveNoteToFolder,
+        snackbarHostState = deletionSnackbar,
         onEditFolder = viewModel::updateFolder,
         onDeleteFolder = { viewModel.deleteFolder(onBack) },
     )
@@ -190,6 +219,8 @@ fun FolderDetailScreen(
     onDeleteNote: (String) -> Unit,
     onEditFolder: (name: String, color: String, icon: String) -> Unit,
     onDeleteFolder: () -> Unit,
+    onMoveNoteToFolder: (String, String?) -> Unit = { _, _ -> },
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val folder = state.folder
@@ -203,9 +234,11 @@ fun FolderDetailScreen(
     var showEditSheet by remember { mutableStateOf(false) }
     var focusNameOnOpen by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var noteToMove by remember { mutableStateOf<Note?>(null) }
 
     Scaffold(
         containerColor = colors.background,
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         topBar = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -455,6 +488,7 @@ fun FolderDetailScreen(
                                         onPinToggle = { onPinToggle(note) },
                                         onFavoriteToggle = { onFavoriteToggle(note) },
                                         onDelete = { onDeleteNote(note.id) },
+                                        onMoveToFolder = { noteToMove = note },
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight(),
@@ -475,6 +509,7 @@ fun FolderDetailScreen(
                                 onPinToggle = { onPinToggle(note) },
                                 onFavoriteToggle = { onFavoriteToggle(note) },
                                 onDelete = { onDeleteNote(note.id) },
+                                onMoveToFolder = { noteToMove = note },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
@@ -484,6 +519,15 @@ fun FolderDetailScreen(
                 }
             }
         }
+    }
+
+    noteToMove?.let { note ->
+        MoveToFolderSheet(
+            folders = state.availableFolders,
+            currentFolderId = note.folderId,
+            onSelectFolder = { targetId -> onMoveNoteToFolder(note.id, targetId) },
+            onDismiss = { noteToMove = null },
+        )
     }
 
     if (showEditSheet && folder != null) {

@@ -31,7 +31,7 @@ enum class ButtonVariant { Primary, Secondary, Text }
 fun AutographButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,                 // the caller decides width and position
+    modifier: Modifier = Modifier,
     variant: ButtonVariant = ButtonVariant.Primary,
     enabled: Boolean = true,
     isLoading: Boolean = false,
@@ -39,15 +39,17 @@ fun AutographButton(
     containerColor: Color? = null,
     contentColor: Color? = null,
     borderColor: Color? = null,
+    disabledContainerColor: Color? = null,
+    disabledContentColor: Color? = null,
 ) {
     val sized = modifier.heightIn(min = 50.dp)
-    val isClickable = enabled && !isLoading        // no taps while loading
+    val isClickable = enabled && !isLoading
     val label: @Composable () -> Unit = {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
-                color = LocalContentColor.current,     // same color the text would have
+                color = LocalContentColor.current,
             )
         } else {
             Text(text, style = MaterialTheme.typography.labelLarge)
@@ -60,13 +62,13 @@ fun AutographButton(
 
     when (variant) {
         ButtonVariant.Primary -> Button(
-            // Stays enabled while loading so it keeps its color; taps are ignored instead
             onClick = { if (!isLoading) onClick() },
             enabled = enabled,
             colors = ButtonDefaults.buttonColors(
-                // The mockup's disabled look: the normal indigo, faded, not Material's gray
-                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = containerColor ?: MaterialTheme.colorScheme.primary,
+                contentColor = contentColor ?: MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = disabledContainerColor ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                disabledContentColor = disabledContentColor ?: MaterialTheme.colorScheme.onPrimary,
             ),
             modifier = sized.dropShadow(
                 shape = RoundedCornerShape(50),

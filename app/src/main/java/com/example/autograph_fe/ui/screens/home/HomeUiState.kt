@@ -27,6 +27,7 @@ data class HomeUiState(
     val recentSearches: List<String> = emptyList(),
     val folders: List<Folder> = emptyList(),
     val totalNotesCount: Int = 0,
+    val trashCount: Int = 0,
     val profile: UserProfile? = null,
     val isLoading: Boolean = true,
     val headerDate: String = "",

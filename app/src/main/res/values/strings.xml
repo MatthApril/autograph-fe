@@ -178,6 +178,27 @@
     <string name="no_folder">No folder</string>
     <string name="all_notes_only">All notes only</string>
 
+    <!-- Recently deleted (Trash) -->
+    <string name="recently_deleted">Recently deleted</string>
+    <string name="trash_empty_action">Empty</string>
+    <string name="trash_retention_hint">Notes are deleted forever after 30 days.</string>
+    <string name="trash_deleted_today">Deleted today</string>
+    <string name="trash_deleted_one_day_ago">Deleted 1 day ago</string>
+    <string name="trash_deleted_days_ago">Deleted %1$d days ago</string>
+    <string name="trash_days_left_single">1 day left</string>
+    <string name="trash_days_left_plural">%1$d days left</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete_forever">Delete forever</string>
+    <string name="trash_note_restored">Note restored</string>
+    <string name="trash_syncing_first">Syncing first, try again in a moment</string>
+    <string name="trash_delete_forever_title">Delete forever?</string>
+    <string name="trash_delete_forever_message">"%1$s" will be gone for good. This can\'t be undone.</string>
+    <string name="trash_empty_title">Empty recently deleted?</string>
+    <string name="trash_empty_message_single">1 note will be gone for good. This can\'t be undone.</string>
+    <string name="trash_empty_message_plural">All %1$d notes will be gone for good. This can\'t be undone.</string>
+    <string name="trash_empty_state_title">Nothing here</string>
+    <string name="trash_empty_state_body">Notes you delete stay here for 30 days.</string>
+
     <!-- Settings & Profile -->
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">APPEARANCE</string>
@@ -186,11 +207,47 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_system">System</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="text_size_small">Small</string>
+    <string name="text_size_medium">Medium</string>
+    <string name="text_size_large">Large</string>
+    <string name="settings_font">Font</string>
+    <string name="font_inter">Inter</string>
+    <string name="font_source_serif">Source Serif</string>
+    <string name="settings_ruled_lines">Ruled lines</string>
+    <string name="appearance_preview_text">The quick brown fox writes notes.</string>
+    <string name="guest_name">Guest</string>
+    <string name="guest_notes_local_only">Notes are only saved on this phone</string>
+    <string name="guest_benefits_title">Create a free account to</string>
+    <string name="guest_benefit_backup">Back up your notes</string>
+    <string name="guest_benefit_devices">Use them on any phone</string>
+    <string name="guest_benefit_ai">Unlock AI study tools</string>
+    <string name="change_photo">Change photo</string>
+    <string name="remove_photo">Remove</string>
+    <string name="profile_update_error">Could not update profile</string>
+    <string name="google_sign_in_failed">Google Sign-In failed</string>
     <string name="edit">Edit</string>
     <string name="log_out">Log out</string>
+    <string name="log_out_title">Log out?</string>
+    <string name="log_out_message">You can log back in anytime to get your notes again.</string>
+    <string name="log_out_error_title">Could not log out</string>
+    <string name="log_out_error_message">Your latest changes could not be synced. Please try again while online.</string>
     <string name="ok">OK</string>
 
+    <!-- About -->
+    <string name="about_autograph">About Autograph</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_built_with">BUILT WITH</string>
+    <string name="about_open_source_licenses">Open-source licenses</string>
+    <string name="about_licenses_subtitle">Libraries, fonts, and technologies used in Autograph.</string>
+
     <!-- Actions and Editor -->
+    <string name="note_card_actions">Note actions</string>
+    <string name="note_card_favorite">Favorite</string>
+    <string name="note_card_unfavorite">Unfavorite</string>
+    <string name="note_card_share">Share</string>
+    <string name="note_moved_to_trash">Moved to Recently deleted</string>
     <string name="pin_note">Pin</string>
     <string name="unpin_note">Unpin</string>
     <string name="add_favorite">Add to favorites</string>
